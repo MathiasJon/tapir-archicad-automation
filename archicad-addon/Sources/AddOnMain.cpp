@@ -574,6 +574,10 @@ GSErrCode Initialize (void)
             projectCommands, "1.3.1",
             "Saves the currently opened project, in place or to a given path. With overwrite false it refuses to replace an existing file at the path."
         );
+        err |= RegisterCommand<ExperimentTeamworkSaveCopyCommand> (
+            projectCommands, "2.0.3",
+            "EXPERIMENT: save a copy of a Teamwork project and try to reopen the shared project."
+        );
         err |= RegisterCommand<SaveAsModuleFileCommand> (
             projectCommands, "1.5.9",
             "Saves the given elements, or the current selection, as a hotlink module (.mod) file. With overwrite false it refuses to replace an existing file."
@@ -1102,7 +1106,7 @@ GSErrCode Initialize (void)
         );
         err |= RegisterCommand<SetMarkerParametersOfElementsCommand> (
             elementCommands, "1.7.1",
-            "Sets the given GDL parameters of the marker of the given Window, Door and Change Marker elements (the marker head of a Change Marker). The element's own settings and the other marker parameters are left as they are."
+            "Sets the given GDL parameters of the marker of the given Window, Door and Change Marker elements (the marker head of a Change Marker). The element's own settings and the other marker parameters are left as they are. An element from a hotlinked module is refused: its marker can only be changed in the module's source file."
         );
         err |= RegisterCommand<GetURLReferencesOfElementsCommand> (
             elementCommands, "1.8.0",
@@ -1134,7 +1138,7 @@ GSErrCode Initialize (void)
         );
         err |= RegisterCommand<SetMarkerLibraryPartOfElementsCommand> (
             elementCommands, "2.0.0",
-            "Changes which library part the marker of the given Window and Door elements uses, given by its name (find the available ones with GetAvailableLibraryParts); only a marker library part for the opening's type is accepted. A Window or Door without a marker gets one, with this library part and the other marker settings of the tool's defaults; an error is returned when Archicad does not add it. The marker gets the new library part's default parameters, which SetMarkerParametersOfElements can change afterwards; the opening's own settings are left as they are."
+            "Changes which library part the marker of the given Window and Door elements uses, given by its name (find the available ones with GetAvailableLibraryParts); only a marker library part for the opening's type is accepted. A Window or Door without a marker gets one, with this library part and the other marker settings of the tool's defaults; an error is returned when Archicad does not add it. The marker gets the new library part's default parameters, which SetMarkerParametersOfElements can change afterwards; the opening's own settings are left as they are. An element from a hotlinked module is refused: its marker can only be changed in the module's source file."
         );
         err |= RegisterCommand<RunParameterScriptOfElementsCommand> (
             elementCommands, "1.7.3",

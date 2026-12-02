@@ -3808,6 +3808,10 @@ GS::Optional<GS::UniString> OpenProjectCommand::GetInputParametersSchema () cons
             "projectFilePath": {
                 "type": "string",
                 "description": "The target project file to open."
+            },
+            "archiveLibraryFolder": {
+                "type": "string",
+                "description": "Optional, only for a .pla archive. Absolute path of the folder Archicad extracts the archive's library parts into, so Archicad does not ask for one. Without it, Archicad loads the libraries stored in the project and may show its folder chooser."
             }
         },
         "additionalProperties": false,
@@ -3853,6 +3857,17 @@ GS::ObjectState OpenProjectCommand::Execute (const GS::ObjectState& parameters, 
     openPars.enableSaveAlert = false;
 #endif
     openPars.file = &projectLocation;
+
+    GS::UniString archiveLibraryFolder;
+    IO::Location archiveLibLocation;
+    if (parameters.Get ("archiveLibraryFolder", archiveLibraryFolder) && !archiveLibraryFolder.IsEmpty ()) {
+        if (openPars.fileTypeID != APIFType_A_PlanFile) {
+            return CreateFailedExecutionResult (APIERR_BADPARS, "archiveLibraryFolder is only for a .pla archive");
+        }
+        archiveLibLocation = IO::Location (archiveLibraryFolder);
+        openPars.libGiven = true;
+        openPars.archiveLib = &archiveLibLocation;
+    }
 
     const GSErrCode err = ACAPI_ProjectOperation_Open (&openPars);
     if (err != NoError) {
@@ -4114,6 +4129,168 @@ GS::ObjectState SaveProjectCommand::Execute (const GS::ObjectState& parameters, 
         return CreateFailedExecutionResult (err, DescribeSaveInPlaceFailure (err));
     }
     return CreateSuccessfulExecutionResult ();
+}
+
+// ---- EXPERIMENT (not for upstream): how a Teamwork session reacts to saving a copy, and whether
+// ACAPI_ProjectOperation_Open can reopen the shared project from its own location_team.
+ExperimentTeamworkSaveCopyCommand::ExperimentTeamworkSaveCopyCommand () :
+    CommandBase (CommonSchema::NotUsed)
+{
+}
+
+GS::String ExperimentTeamworkSaveCopyCommand::GetName () const
+{
+    return "ExperimentTeamworkSaveCopy";
+}
+
+GS::Optional<GS::UniString> ExperimentTeamworkSaveCopyCommand::GetInputParametersSchema () const
+{
+    return R"({
+        "type": "object",
+        "properties": {
+            "path": { "type": "string" },
+            "format": { "type": "string", "enum": ["pln", "pla", "previous", "none"] },
+            "reopen": { "type": "boolean" },
+            "openFileType": { "type": "string", "enum": ["PlanFile", "None", "A_PlanFile"] },
+            "reopenFromSaved": { "type": "boolean" },
+            "reopenSource": { "type": "string", "enum": ["team", "location", "teamText", "locationText"] },
+            "picturesInTIFF": { "type": "boolean" },
+            "texturesOn": { "type": "boolean" },
+            "backgroundPictOn": { "type": "boolean" },
+            "propertiesOn": { "type": "boolean" },
+            "libraryPartsOn": { "type": "boolean" }
+        },
+        "additionalProperties": false
+    })";
+}
+
+static GS::ObjectState DescribeSession ()
+{
+    GS::ObjectState os;
+    API_ProjectInfo pi = {};
+    const GSErrCode err = ACAPI_ProjectOperation_Project (&pi);
+    os.Add ("projectInfoErr", (Int32) err);
+    os.Add ("info_teamwork", pi.teamwork);
+    os.Add ("info_untitled", pi.untitled);
+    os.Add ("info_userId", (Int32) pi.userId);
+    if (pi.location != nullptr) {
+        os.Add ("info_location", pi.location->ToDisplayText ());
+    }
+    if (pi.location_team != nullptr) {
+        os.Add ("info_location_team", RemoveUserInfoFromUrl (pi.location_team->ToDisplayText ()));
+    }
+    if (pi.projectName != nullptr) {
+        os.Add ("info_projectName", *pi.projectName);
+    }
+    if (pi.projectPath != nullptr) {
+        os.Add ("info_projectPath", RemoveUserInfoFromUrl (*pi.projectPath));
+    }
+    os.Add ("hasConnection", ACAPI_Teamwork_HasConnection ());
+    os.Add ("isOnline", ACAPI_Teamwork_IsOnline ());
+    API_SharingInfo si = {};
+    const GSErrCode serr = ACAPI_Teamwork_ProjectSharing (&si);
+    os.Add ("sharingErr", (Int32) serr);
+    if (serr == NoError) {
+        os.Add ("sharing_nUsers", (Int32) si.nUsers);
+        if (si.users != nullptr) {
+            BMKillHandle ((GSHandle*) &si.users);
+        }
+    }
+    return os;
+}
+
+GS::ObjectState ExperimentTeamworkSaveCopyCommand::Execute (const GS::ObjectState& parameters, GS::ProcessControl& /*processControl*/) const
+{
+    GS::ObjectState response;
+    GS::UniString path, format ("pln"), openFileType ("PlanFile");
+    bool reopen = false, reopenFromSaved = false;
+    parameters.Get ("path", path);
+    parameters.Get ("format", format);
+    parameters.Get ("reopen", reopen);
+    parameters.Get ("openFileType", openFileType);
+    parameters.Get ("reopenFromSaved", reopenFromSaved);
+
+    response.Add ("before", DescribeSession ());
+
+    GS::UniString reopenSource ("team");
+    parameters.Get ("reopenSource", reopenSource);
+    GS::Optional<IO::Location> teamLocation;
+    {
+        API_ProjectInfo pi = {};
+        if (ACAPI_ProjectOperation_Project (&pi) == NoError && pi.teamwork) {
+            const IO::Location* src = (reopenSource == "location" || reopenSource == "locationText") ? pi.location : pi.location_team;
+            if (src != nullptr) {
+                if (reopenSource == "teamText" || reopenSource == "locationText") {
+                    teamLocation = IO::Location (src->ToDisplayText ());
+                } else {
+                    teamLocation = *src;
+                }
+            }
+        }
+    }
+    response.Add ("teamLocationFound", teamLocation.HasValue ());
+
+    if (format != "none") {
+        IO::Location fileLoc (path);
+        API_FileSavePars fsp = {};
+        fsp.file = &fileLoc;
+        GSErrCode err = NoError;
+        if (format == "pla") {
+            fsp.fileTypeID = APIFType_A_PlanFile;
+            API_SavePars_Archive arch = {};
+            arch.picturesInTIFF = false;
+            arch.texturesOn = true;
+            arch.backgroundPictOn = true;
+            arch.propertiesOn = true;
+            arch.libraryPartsOn = true;
+            parameters.Get ("picturesInTIFF", arch.picturesInTIFF);
+            parameters.Get ("texturesOn", arch.texturesOn);
+            parameters.Get ("backgroundPictOn", arch.backgroundPictOn);
+            parameters.Get ("propertiesOn", arch.propertiesOn);
+            parameters.Get ("libraryPartsOn", arch.libraryPartsOn);
+            err = ACAPI_ProjectOperation_Save (&fsp, &arch);
+        } else if (format == "previous") {
+#if defined (ServerMainVers_3000)
+            fsp.fileTypeID = APIFType_PlanFile2900;
+#elif defined (ServerMainVers_2900)
+            fsp.fileTypeID = APIFType_PlanFile2800;
+#elif defined (ServerMainVers_2800)
+            fsp.fileTypeID = APIFType_PlanFile2700;
+#else
+            fsp.fileTypeID = APIFType_PlanFile2600;
+#endif
+            err = ACAPI_ProjectOperation_Save (&fsp);
+        } else {
+            fsp.fileTypeID = APIFType_PlanFile;
+            err = ACAPI_ProjectOperation_Save (&fsp);
+        }
+        response.Add ("saveErr", (Int32) err);
+        response.Add ("afterSave", DescribeSession ());
+    }
+
+    if (reopen) {
+        GS::Optional<IO::Location> target = teamLocation;
+        if (reopenFromSaved) {
+            target = IO::Location (path);
+        }
+        if (!target.HasValue ()) {
+            response.Add ("reopenErr", "no team location");
+            return response;
+        }
+        API_FileOpenPars op = {};
+        op.fileTypeID = openFileType == "None" ? APIFType_None : (openFileType == "A_PlanFile" ? APIFType_A_PlanFile : APIFType_PlanFile);
+        op.libGiven = false;
+        op.useStoredLib = true;
+#ifndef ServerMainVers_2900
+        op.enableSaveAlert = false;
+#endif
+        IO::Location loc = *target;
+        op.file = &loc;
+        const GSErrCode oerr = ACAPI_ProjectOperation_Open (&op);
+        response.Add ("reopenErr", (Int32) oerr);
+        response.Add ("afterReopen", DescribeSession ());
+    }
+    return response;
 }
 
 SaveAsModuleFileCommand::SaveAsModuleFileCommand () :
