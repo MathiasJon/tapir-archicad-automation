@@ -1351,7 +1351,7 @@ static constexpr DGUserData FilterCategoryFirst = 1000;
 
 // The marketplace scripts that every palette listed as built-in scripts until Tapir 2.1.0: builtin-scripts/ held them
 // from 5 November to 3 December 2026, when it went back to the hand-picked ones and these stayed in marketplace/ only.
-// Who updates from 2.1.0 or older finds them with Get scripts' filter of this name and installs the ones they used
+// Who updates from 2.1.0 or older finds them with Marketplace's filter of this name and installs the ones they used
 // (#4157: they were taken for lost). The list is closed; the filter can go once nobody updates from such a version.
 static const char* const WasBuiltInSlugs[] = {
     "building-material-property-audit",
@@ -1386,7 +1386,7 @@ static bool WasBuiltIn (const GS::UniString& slug)
     return false;
 }
 
-// A script that came out in the last days is New on Get scripts.
+// A script that came out in the last days is New on Marketplace.
 static constexpr int NewScriptDays = 30;
 
 // The file name without ".py".
@@ -1975,7 +1975,7 @@ void ScriptManager::ApplyFetchedCatalogue (const std::vector<char>& catalogue, c
 
 void ScriptManager::LoadCatalogue ()
 {
-    // The office policy turns the marketplace off (#3040): nothing is fetched, there is no Get scripts tab and one line
+    // The office policy turns the marketplace off (#3040): nothing is fetched, there is no Marketplace tab and one line
     // says why (LayoutTabs). The installed scripts stay listed under Installed, as far as the policy allows them.
     if (OfficePolicy::Current ().marketplaceHidden) {
         shownScripts.clear ();   // the rows point into the old list
@@ -2333,7 +2333,7 @@ bool ScriptManager::MatchesFilter (size_t index, DGUserData filter) const
             const UIndex source = static_cast<UIndex> (filter - FilterSourceFirst);
             return source < localSources.GetSize () && script.source == localSources[source];
         }
-        // The category of the script's own # /// tapir header, as on Get scripts; a script without one is in none.
+        // The category of the script's own # /// tapir header, as on Marketplace; a script without one is in none.
         if (filter >= FilterCategoryFirst && filter < FilterCategoryFirst + CategoryCount) {
             return script.info.category == CategoryKeys[filter - FilterCategoryFirst];
         }
@@ -2471,7 +2471,7 @@ void ScriptManager::RefreshAll ()
 
 void ScriptManager::RefreshTabTexts ()
 {
-    // The office policy turns the marketplace off (#3040): there is no Get scripts tab, so the window shows Installed
+    // The office policy turns the marketplace off (#3040): there is no Marketplace tab, so the window shows Installed
     // (LayoutTabs hides both tabs). A policy read again with Reload scripts... brings them back.
     if (OfficePolicy::Current ().marketplaceHidden && GetCurrentTab () != Tab::Mine) {
         scriptsTab.Select ();
@@ -2520,7 +2520,7 @@ void ScriptManager::RefreshTabTexts ()
 
 // The filter list and its pop-up, in groups, each under its own All row in bold with its filters indented (#4429).
 // Installed: All sources and each source, All categories and each category (which the Scripts tab had until 2.1.0
-// and Installed lost, #4157), All statuses with Favourites, Updates available and Hidden. Get scripts: All
+// and Installed lost, #4157), All statuses with Favourites, Updates available and Hidden. Marketplace: All
 // categories and each category, All statuses with Favourites, New, Not installed and Built-in before Tapir 2.2
 // (WasBuiltInSlugs). A filter without scripts on this tab with this search is left out, except a selected one, so
 // that it does not vanish while it is shown, and a group without a filter to show is left out with its All row
@@ -2667,7 +2667,7 @@ void ScriptManager::RefreshFilterList ()
     RefreshCreatorList ();
 }
 
-// Get scripts' creators, with the search and the filters: All creators, the followed creators with a star, then the
+// Marketplace's creators, with the search and the filters: All creators, the followed creators with a star, then the
 // others, each by name. Several can be selected (#4429); a selected creator stays listed when the filters leave them
 // no script, and a creator without scripts with these filters is greyed out.
 void ScriptManager::RefreshCreatorList ()
@@ -3061,7 +3061,7 @@ const ScriptManager::Script* ScriptManager::GetSelectedScript () const
     return &scripts[shownScripts[static_cast<size_t> (item - 1)]];
 }
 
-// The catalogue's script the details show: the selected one on Get scripts, the selected marketplace script on My
+// The catalogue's script the details show: the selected one on Marketplace, the selected marketplace script on My
 // scripts.
 const ScriptManager::Script* ScriptManager::GetDetailsScript () const
 {
@@ -3183,7 +3183,7 @@ static bool NeedsNewerTapir (const ScriptManager::ScriptVersion& version)
         ScriptRequirements::MinTapirVersionResult::TooOld;
 }
 
-// Install on Get scripts, the Update button on Installed: Install, Install <version>, Update to <version> or Go back
+// Install on Marketplace, the Update button on Installed: Install, Install <version>, Update to <version> or Go back
 // to <version>, for the version chosen in the Version pop-up. Installed leaves it out while the installed version
 // is chosen.
 void ScriptManager::RefreshVersionButton (const Script* script)
@@ -3328,7 +3328,7 @@ void ScriptManager::ClearLinks ()
 }
 
 // "by Parikshit Wadhwa (3 scripts)": the scripts of the catalogue shown that have the same creator; a click shows only
-// them on Get scripts.
+// them on Marketplace.
 void ScriptManager::ShowAuthorLink (const Script& script)
 {
     const GS::UniString key = AuthorKey (script);
@@ -3366,7 +3366,7 @@ void ScriptManager::ShowVersionState (const Script& script)
     versionStateText.SetVisibility (true);
 }
 
-// "Category: Documentation / layouts (5 scripts)": on Get scripts the catalogue's scripts of the category, on My
+// "Category: Documentation / layouts (5 scripts)": on Marketplace the catalogue's scripts of the category, on My
 // scripts the scripts of the palette with it, so the number is what a click on it lists. A category the add-on does not
 // know is shown as it is, without a link; none leaves the row out.
 void ScriptManager::ShowCategory (const GS::UniString& category, bool onMine)
@@ -4072,7 +4072,7 @@ void ScriptManager::RefreshLocalDetails ()
 {
     const LocalScript* script = GetSelectedLocalScript ();
 
-    // The controls of Get scripts
+    // The controls of Marketplace
     installButton.SetVisibility (false);
     followCheckBox.SetVisibility (false);
     ClearLinks ();
@@ -4122,7 +4122,7 @@ void ScriptManager::RefreshLocalDetails ()
             byline += GS::UniString::Printf (LocalScriptText (ID_LOCAL_SCRIPT_STRINGS_VERSION), script->info.version.ToPrintf ());
         }
     }
-    // A marketplace script has the details of Get scripts (#4426): the author as a link and the versions under it.
+    // A marketplace script has the details of Marketplace (#4426): the author as a link and the versions under it.
     versionStateText.SetVisibility (false);
     if (hasCatalogueEntry) {
         ShowAuthorLink (*marketplaceScript);
@@ -4422,7 +4422,7 @@ bool ScriptManager::HandleLocalButton (const DG::ButtonClickEvent& ev)
 }
 
 // Right-click on the Installed tab's list: the menu of the script under the mouse. On the filter list: Remove from the list
-// for an added folder or repository. On Get scripts' list, or below the Installed tab's rows: Reset columns (#4399).
+// for an added folder or repository. On Marketplace's list, or below the Installed tab's rows: Reset columns (#4399).
 void ScriptManager::ListBoxContextMenuRequested (const DG::ListBoxContextMenuEvent& ev, bool* processed)
 {
     if (ev.GetSource () == &scriptList && (GetCurrentTab () == Tab::Get || GetLocalScriptOfRow (ev.GetItem ()) == nullptr)) {
@@ -4985,7 +4985,7 @@ void ScriptManager::LayoutItems ()
         PlaceItem (searchLabel, 10, 12, 46, 18);
         PlaceItem (searchEdit, 58, 10, 172, 22);
         PlaceItem (refreshButton, static_cast<short> (width - 110), 9, 100, 24);
-        // On Get scripts the creators take the lower part of the filters' column.
+        // On Marketplace the creators take the lower part of the filters' column.
         const short filtersHeight = static_cast<short> (height - 94);
         const short categoriesHeight = onMine ? filtersHeight : static_cast<short> ((filtersHeight - 8) * 62 / 100);
         PlaceItem (categoryList, 10, 44, 200, categoriesHeight);
@@ -5004,7 +5004,7 @@ void ScriptManager::LayoutItems ()
         // In the gap between the list and the details, from the top of the details to their bottom row (#4399).
         PlaceItem (detailsSplitter, static_cast<short> (width - 18 - detailsWidth), 44, 6, static_cast<short> (height - 94));
         detailsSplitter.SetVisibility (true);
-        // Above the list: Compatible scripts only and the order on Get scripts; Undo and Update all on Installed.
+        // Above the list: Compatible scripts only and the order on Marketplace; Undo and Update all on Installed.
         short sortWidth = static_cast<short> (listWidth - 150 < 190 ? listWidth - 150 : 190);
         if (sortWidth < 90) {
             sortWidth = 90;
@@ -5060,7 +5060,7 @@ void ScriptManager::LayoutItems ()
         const short contentWidth = static_cast<short> (width - 2 * margin);
         PlaceItem (searchLabel, margin, static_cast<short> (margin + 2), 46, 18);
         PlaceItem (searchEdit, static_cast<short> (margin + 48), margin, static_cast<short> (contentWidth - 48), 22);
-        // The filters and, on Get scripts, the order beside them, then Refresh
+        // The filters and, on Marketplace, the order beside them, then Refresh
         const short filtersWidth = static_cast<short> (contentWidth - 118);
         const short filterWidth = onMine ? filtersWidth : static_cast<short> ((filtersWidth - 4) / 2);
         PlaceItem (categoryPopUp, margin, 62, filterWidth, 22);
@@ -5101,7 +5101,7 @@ void ScriptManager::LayoutItems ()
 
         PlaceItem (resultText, margin, rowA, static_cast<short> (contentWidth - 138), 20);
         PlaceItem (fixButton, static_cast<short> (width - margin - 130), static_cast<short> (rowA - 2), 130, 24);
-        // Get scripts: Compatible scripts only, and the creators beside it.
+        // Marketplace: Compatible scripts only, and the creators beside it.
         const short fitsWidth = static_cast<short> (contentWidth / 2 < 190 ? contentWidth / 2 : 190);
         PlaceItem (fitsCheckBox, margin, rowA, fitsWidth, 18);
         PlaceItem (creatorPopUp, static_cast<short> (margin + fitsWidth + 4), static_cast<short> (rowA - 2), static_cast<short> (contentWidth - fitsWidth - 4), 22);
@@ -5146,7 +5146,7 @@ void ScriptManager::LayoutItems ()
     }
 }
 
-// The two tabs side by side. Wide: after the search, then the catalogue's time on Get scripts (when there is room for
+// The two tabs side by side. Wide: after the search, then the catalogue's time on Marketplace (when there is room for
 // it), up to Refresh. Narrow: a row of their own under the search, sharing its width. When the office policy turns the
 // marketplace off (#3040), neither tab is shown, as one tab has nothing to switch to, and the line that says why takes
 // their place.
@@ -5676,7 +5676,7 @@ void ScriptManager::RefreshBatchButtons ()
 }
 
 // A click on a column's header orders the list by it, a second click on the same header reverses the order (#3480).
-// On Get scripts the second column is what the list is ordered by, the category when it is the name, and the Sort
+// On Marketplace the second column is what the list is ordered by, the category when it is the name, and the Sort
 // pop-up follows.
 void ScriptManager::ListBoxHeaderItemClicked (const DG::ListBoxHeaderItemClickEvent& ev)
 {
@@ -6064,7 +6064,7 @@ void ScriptManager::StaticTextClicked (const DG::StaticTextClickEvent& ev)
     }
 }
 
-// Only the creator's scripts on Get scripts, every category; from Installed the window goes to Get scripts, with the
+// Only the creator's scripts on Marketplace, every category; from Installed the window goes to Marketplace, with the
 // script selected there.
 void ScriptManager::ShowScriptsOfCreator (const GS::UniString& creator, const GS::UniString& slug)
 {
@@ -6084,7 +6084,7 @@ void ScriptManager::ShowScriptsOfCreator (const GS::UniString& creator, const GS
     RefreshAll ();
 }
 
-// Only the category's scripts on this tab; on Get scripts of every creator.
+// Only the category's scripts on this tab; on Marketplace of every creator.
 void ScriptManager::ShowScriptsOfCategory (short category)
 {
     if (GetCurrentTab () == Tab::Get) {
