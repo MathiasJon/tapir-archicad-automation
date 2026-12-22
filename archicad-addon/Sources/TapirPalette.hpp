@@ -329,6 +329,7 @@ private:
         Kind kind = Kind::Separator;
         GS::Ref<PopUpItemData> script;   // set for Kind::Script only
         GS::UniString headingText;       // Kind::Heading only; empty: the "Marketplace" heading
+        GS::UniString sectionKey;        // PROTOTYPE: a heading that folds its section on a click; empty: not foldable
 
         VisibleItem () = default;
         VisibleItem (Kind _kind, const GS::Ref<PopUpItemData>& _script = GS::Ref<PopUpItemData> ())
