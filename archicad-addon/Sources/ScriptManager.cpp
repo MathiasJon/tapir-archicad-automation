@@ -1334,7 +1334,7 @@ static GS::UniString AuthorKey (const ScriptManager::Script& script)
     return "name:" + script.authorName;
 }
 
-// The codes of the filters, the items of the filter list and its pop-up. The sources of My scripts and the categories
+// The codes of the filters, the items of the filter list and its pop-up. The sources of Installed and the categories
 // of both tabs are numbered from their first code. Each group of filters starts with its own All row (#4429): All
 // sources, All categories and All statuses, which clears the filters of its group.
 static constexpr DGUserData FilterUpdates = 2;
@@ -1976,7 +1976,7 @@ void ScriptManager::ApplyFetchedCatalogue (const std::vector<char>& catalogue, c
 void ScriptManager::LoadCatalogue ()
 {
     // The office policy turns the marketplace off (#3040): nothing is fetched, there is no Get scripts tab and one line
-    // says why (LayoutTabs). The installed scripts stay listed under My scripts, as far as the policy allows them.
+    // says why (LayoutTabs). The installed scripts stay listed under Installed, as far as the policy allows them.
     if (OfficePolicy::Current ().marketplaceHidden) {
         shownScripts.clear ();   // the rows point into the old list
         scripts.clear ();
@@ -2471,7 +2471,7 @@ void ScriptManager::RefreshAll ()
 
 void ScriptManager::RefreshTabTexts ()
 {
-    // The office policy turns the marketplace off (#3040): there is no Get scripts tab, so the window shows My scripts
+    // The office policy turns the marketplace off (#3040): there is no Get scripts tab, so the window shows Installed
     // (LayoutTabs hides both tabs). A policy read again with Reload scripts... brings them back.
     if (OfficePolicy::Current ().marketplaceHidden && GetCurrentTab () != Tab::Mine) {
         scriptsTab.Select ();
@@ -2519,8 +2519,8 @@ void ScriptManager::RefreshTabTexts ()
 }
 
 // The filter list and its pop-up, in groups, each under its own All row in bold with its filters indented (#4429).
-// My scripts: All sources and each source, All categories and each category (which the Scripts tab had until 2.1.0
-// and My scripts lost, #4157), All statuses with Favourites, Updates available and Hidden. Get scripts: All
+// Installed: All sources and each source, All categories and each category (which the Scripts tab had until 2.1.0
+// and Installed lost, #4157), All statuses with Favourites, Updates available and Hidden. Get scripts: All
 // categories and each category, All statuses with Favourites, New, Not installed and Built-in before Tapir 2.2
 // (WasBuiltInSlugs). A filter without scripts on this tab with this search is left out, except a selected one, so
 // that it does not vanish while it is shown, and a group without a filter to show is left out with its All row
@@ -4066,7 +4066,7 @@ static bool CanMakeOwnScripts ()
     return OfficePolicy::Current ().personalScripts;
 }
 
-// The details of the selected script of My scripts: what it is, its versions for a marketplace script, and what can be
+// The details of the selected script of Installed: what it is, its versions for a marketplace script, and what can be
 // done with it.
 void ScriptManager::RefreshLocalDetails ()
 {
