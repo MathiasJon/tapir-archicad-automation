@@ -1518,6 +1518,7 @@ void TapirPalette::UserControlChanged (const DG::UserControlChangeEvent& ev)
             }
             const GS::Ref<PopUpItemData> previousScript = GetScriptOfPopUpItem (previousSelection);
             RebuildScriptPopUp (previousScript);
+            scriptSelectionPopUp.ShowAndTrackPopup ();   // the list opens again at once, folded or unfolded
             return;
         }
 
