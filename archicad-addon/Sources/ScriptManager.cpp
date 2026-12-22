@@ -96,11 +96,16 @@ static constexpr short ScriptThirdTab = 5;
 static constexpr short ScriptShortcutTab = 6;
 static constexpr short ScriptAuthorTab = 7;    // PROTOTYPE (#4433): the author and the date of the newest version, on both tabs
 static constexpr short ScriptUpdatedTab = 8;
-static constexpr short ScriptColumnCount = 8;
+static constexpr short ScriptCreatedTab = 9;   // PROTOTYPE (#4433): the day of the first version
+static constexpr short ScriptColumnCount = 9;
 static constexpr short AuthorColumnWidth = 120;
 static constexpr short UpdatedColumnWidth = 85;
+// PROTOTYPE (#4433): the widths of the author, updated and created columns, as dragged (0: the default). Not saved yet.
+static short draggedAuthorWidth = 0;
+static short draggedUpdatedWidth = 0;
+static short draggedCreatedWidth = 0;
 // PROTOTYPE (#4433): the columns shown, by their index; the eye, the star and the name always are. Not saved yet.
-static bool scriptColumnShown[ScriptColumnCount + 1] = { true, true, true, true, true, true, true, true, true };
+static bool scriptColumnShown[ScriptColumnCount + 1] = { true, true, true, true, true, true, true, true, true, true };
 static constexpr short StarColumnWidth = 22;
 static constexpr short EyeColumnWidth = 24;
 // Below this client width the window has one column instead of three; it cannot be made smaller than the minimum.
@@ -2807,6 +2812,7 @@ void ScriptManager::SortShownScripts ()
         std::string name;
         std::string author;
         std::string date;
+        std::string created;   // PROTOTYPE (#4433): the first version's day
         short       category;
         int         status;
         int         favourite;   // 0 for a favourite, so the favourites come first
@@ -2822,7 +2828,7 @@ void ScriptManager::SortShownScripts ()
         const GS::UniString& when = newest.time.IsEmpty () ? newest.date : newest.time;
         keys.push_back (Key { std::string (ToLowerCased (script.name).ToCStr (CC_UTF8).Get ()),
             std::string (ToLowerCased (script.authorName).ToCStr (CC_UTF8).Get ()),
-            std::string (when.ToCStr (CC_UTF8).Get ()), CategoryOrder (script.category), GetStatusRank (script), IsFavourite (script) ? 0 : 1, index });
+            std::string (when.ToCStr (CC_UTF8).Get ()), std::string (script.versions.back ().date.ToCStr (CC_UTF8).Get ()), CategoryOrder (script.category), GetStatusRank (script), IsFavourite (script) ? 0 : 1, index });
     }
     const SortOrder order = sortOrder;
     std::sort (keys.begin (), keys.end (), [order] (const Key& a, const Key& b) {
@@ -2835,6 +2841,14 @@ void ScriptManager::SortShownScripts ()
                 return std::tie (a.status, a.name, a.category, a.index) < std::tie (b.status, b.name, b.category, b.index);
             case SortOrder::Favourite:
                 return std::tie (a.favourite, a.name, a.category, a.index) < std::tie (b.favourite, b.name, b.category, b.index);
+            case SortOrder::Created:
+                if (a.created.empty () != b.created.empty ()) {
+                    return b.created.empty ();
+                }
+                if (a.created != b.created) {
+                    return a.created > b.created;
+                }
+                return std::tie (a.name, a.category, a.index) < std::tie (b.name, b.category, b.index);
             case SortOrder::Updated:
                 if (a.date.empty () != b.date.empty ()) {
                     return b.date.empty ();
@@ -2881,8 +2895,6 @@ void ScriptManager::SetupScriptListColumns ()
     scriptList.SetHeaderItemSizeableFlag (ScriptSecondTab, true);
     scriptList.SetHeaderItemSizeableFlag (ScriptThirdTab, true);
     scriptList.SetHeaderItemSizeableFlag (ScriptShortcutTab, false);
-    scriptList.SetHeaderItemSizeableFlag (ScriptAuthorTab, false);
-    scriptList.SetHeaderItemSizeableFlag (ScriptUpdatedTab, false);
     scriptList.SetHeaderItemMinSize (ScriptNameTab, MinNameColumnWidth);
     scriptList.SetHeaderItemMinSize (ScriptSecondTab, MinColumnWidth);
     scriptList.SetHeaderItemMinSize (ScriptThirdTab, MinColumnWidth);
@@ -2900,9 +2912,10 @@ void ScriptManager::LayoutScriptListColumns ()
     const bool onMine = GetCurrentTab () == Tab::Mine;
     const short eyeWidth = !onMine ? static_cast<short> (0) : EyeColumnWidth;
     const short starStart = eyeWidth;
-    const short authorWidth = scriptColumnShown[ScriptAuthorTab] ? AuthorColumnWidth : static_cast<short> (0);
-    const short updatedWidth = scriptColumnShown[ScriptUpdatedTab] ? UpdatedColumnWidth : static_cast<short> (0);
-    const short width = static_cast<short> (scriptList.GetItemWidth () - eyeWidth - StarColumnWidth - authorWidth - updatedWidth);
+    const short authorWidth = !scriptColumnShown[ScriptAuthorTab] ? static_cast<short> (0) : draggedAuthorWidth > 0 ? draggedAuthorWidth : AuthorColumnWidth;
+    const short updatedWidth = !scriptColumnShown[ScriptUpdatedTab] ? static_cast<short> (0) : draggedUpdatedWidth > 0 ? draggedUpdatedWidth : UpdatedColumnWidth;
+    const short createdWidth = !scriptColumnShown[ScriptCreatedTab] ? static_cast<short> (0) : draggedCreatedWidth > 0 ? draggedCreatedWidth : UpdatedColumnWidth;
+    const short width = static_cast<short> (scriptList.GetItemWidth () - eyeWidth - StarColumnWidth - authorWidth - updatedWidth - createdWidth);
     short secondWidth = 150;
     short statusWidth = 110;
     // Get scripts has no shortcut column; on My scripts it is 110 wide, a fifth of the list at most, until it is dragged.
@@ -2962,6 +2975,7 @@ void ScriptManager::LayoutScriptListColumns ()
     const short shortcutStart = static_cast<short> (statusStart + statusWidth);
     const short authorStart = static_cast<short> (shortcutStart + shortcutWidth);
     const short updatedStart = static_cast<short> (authorStart + authorWidth);
+    const short createdStart = static_cast<short> (updatedStart + updatedWidth);
     scriptList.SetHeaderItemText (ScriptEyeTab, GS::EmptyUniString);
     scriptList.SetTabFieldProperties (ScriptEyeTab, 0, eyeWidth, DG::ListBox::Center, DG::ListBox::NoTruncate, false);
     scriptList.SetHeaderItemSize (ScriptEyeTab, eyeWidth);
@@ -2989,6 +3003,16 @@ void ScriptManager::LayoutScriptListColumns ()
     scriptList.SetHeaderItemText (ScriptUpdatedTab, updatedWidth > 0 ? ManagerText (ID_SCRIPT_MANAGER_STRINGS_UPDATED_COLUMN) : GS::EmptyUniString);
     scriptList.SetTabFieldProperties (ScriptUpdatedTab, updatedStart, static_cast<short> (updatedStart + updatedWidth), DG::ListBox::Left, DG::ListBox::EndTruncate, false);
     scriptList.SetHeaderItemSize (ScriptUpdatedTab, updatedWidth);
+    scriptList.SetHeaderItemText (ScriptCreatedTab, createdWidth > 0 ? GS::UniString ("Created") : GS::EmptyUniString);
+    scriptList.SetTabFieldProperties (ScriptCreatedTab, createdStart, static_cast<short> (createdStart + createdWidth), DG::ListBox::Left, DG::ListBox::EndTruncate, false);
+    scriptList.SetHeaderItemSize (ScriptCreatedTab, createdWidth);
+    // Their right border can be dragged while they are shown; the name takes the difference.
+    scriptList.SetHeaderItemSizeableFlag (ScriptAuthorTab, authorWidth > 0);
+    scriptList.SetHeaderItemSizeableFlag (ScriptUpdatedTab, updatedWidth > 0);
+    scriptList.SetHeaderItemSizeableFlag (ScriptCreatedTab, createdWidth > 0);
+    scriptList.SetHeaderItemMinSize (ScriptAuthorTab, authorWidth > 0 ? MinColumnWidth : static_cast<short> (0));
+    scriptList.SetHeaderItemMinSize (ScriptUpdatedTab, updatedWidth > 0 ? MinColumnWidth : static_cast<short> (0));
+    scriptList.SetHeaderItemMinSize (ScriptCreatedTab, createdWidth > 0 ? MinColumnWidth : static_cast<short> (0));
 
     // The arrow on the column the list is ordered by: up from A to Z (and for Recently updated, which starts with the
     // newest), down when reversed. The eye and the star columns are too narrow for an arrow next to their header, so
@@ -3002,6 +3026,7 @@ void ScriptManager::LayoutScriptListColumns ()
             case MineSortOrder::Shortcut:  sortColumn = ScriptShortcutTab; break;
             case MineSortOrder::Author:    sortColumn = ScriptAuthorTab;   break;
             case MineSortOrder::Updated:   sortColumn = ScriptUpdatedTab;  break;
+            case MineSortOrder::Created:   sortColumn = ScriptCreatedTab;  break;
             case MineSortOrder::Shown:
             case MineSortOrder::Favourite: sortColumn = 0;                 break;
             default:                       sortColumn = ScriptNameTab;     break;
@@ -3009,10 +3034,10 @@ void ScriptManager::LayoutScriptListColumns ()
     } else {
         sortColumn = sortOrder == SortOrder::Name ? ScriptNameTab : sortOrder == SortOrder::Status ? ScriptThirdTab :
             sortOrder == SortOrder::Favourite ? 0 : sortOrder == SortOrder::Author ? ScriptAuthorTab :
-            sortOrder == SortOrder::Updated ? ScriptUpdatedTab : ScriptSecondTab;
+            sortOrder == SortOrder::Updated ? ScriptUpdatedTab : sortOrder == SortOrder::Created ? ScriptCreatedTab : ScriptSecondTab;
         reversed = sortReversed;
     }
-    for (short column = ScriptEyeTab; column <= ScriptUpdatedTab; ++column) {
+    for (short column = ScriptEyeTab; column <= ScriptCreatedTab; ++column) {
         scriptList.SetHeaderItemArrowType (column, column != sortColumn ? DG::ListBox::NoArrow : (reversed ? DG::ListBox::Down : DG::ListBox::Up));
     }
 }
@@ -3056,6 +3081,7 @@ void ScriptManager::RefreshScriptList ()
         scriptList.SetTabItemText (item, ScriptSecondTab, category < CategoryCount ? ManagerText (ID_SCRIPT_MANAGER_STRINGS_ALL_CATEGORIES + 1 + category) : script.category);
         scriptList.SetTabItemText (item, ScriptAuthorTab, script.authorName);
         scriptList.SetTabItemText (item, ScriptUpdatedTab, script.versions.front ().date);
+        scriptList.SetTabItemText (item, ScriptCreatedTab, script.versions.back ().date);
 
         const MarketplaceInstalls::InstalledScript* installed = GetInstalled (script);
         const ScriptVersion* update = GetUpdate (script);
@@ -3073,7 +3099,7 @@ void ScriptManager::RefreshScriptList ()
         // A script that does not fit is only listed with Compatible scripts only off: greyed out, the reason in its details.
         GS::UniString reason;
         if (!FitsThisArchicad (script, reason)) {
-            for (short column = ScriptEyeTab; column <= ScriptUpdatedTab; ++column) {
+            for (short column = ScriptEyeTab; column <= ScriptCreatedTab; ++column) {
                 scriptList.SetTabItemColor (item, column, grey);
             }
         }
@@ -3986,7 +4012,7 @@ void ScriptManager::RefreshLocalScriptList ()
                 return std::string (script.isFavourite ? "0" : "1");
             }
             // PROTOTYPE (#4433): by the author; by the date of the newest version, newest first, the scripts without one last.
-            if (mineSortOrder == MineSortOrder::Author || mineSortOrder == MineSortOrder::Updated) {
+            if (mineSortOrder == MineSortOrder::Author || mineSortOrder == MineSortOrder::Updated || mineSortOrder == MineSortOrder::Created) {
                 const Script* fromMarketplace = GetMarketplaceScript (script);
                 if (mineSortOrder == MineSortOrder::Author) {
                     const GS::UniString author = fromMarketplace != nullptr ? fromMarketplace->authorName : script.info.author;
@@ -3996,7 +4022,8 @@ void ScriptManager::RefreshLocalScriptList ()
                     return std::string ("\x7f");
                 }
                 // Each digit turned around (9 - d), so that the newest date comes first.
-                std::string date (fromMarketplace->versions.front ().date.ToCStr (CC_UTF8).Get ());
+                const ScriptVersion& version = mineSortOrder == MineSortOrder::Created ? fromMarketplace->versions.back () : fromMarketplace->versions.front ();
+                std::string date (version.date.ToCStr (CC_UTF8).Get ());
                 for (char& c : date) {
                     if (c >= '0' && c <= '9') {
                         c = static_cast<char> ('9' - (c - '0'));
@@ -4055,6 +4082,7 @@ void ScriptManager::RefreshLocalScriptList ()
         scriptList.SetTabItemText (item, ScriptSecondTab, source);
         scriptList.SetTabItemText (item, ScriptAuthorTab, marketplaceScript != nullptr ? marketplaceScript->authorName : script.info.author);
         scriptList.SetTabItemText (item, ScriptUpdatedTab, marketplaceScript != nullptr ? marketplaceScript->versions.front ().date : GS::EmptyUniString);
+        scriptList.SetTabItemText (item, ScriptCreatedTab, marketplaceScript != nullptr ? marketplaceScript->versions.back ().date : GS::EmptyUniString);
 
         const ScriptVersion* update = marketplaceScript != nullptr ? GetUpdate (*marketplaceScript) : nullptr;
         if (update != nullptr) {
@@ -4073,7 +4101,7 @@ void ScriptManager::RefreshLocalScriptList ()
         }
         // A hidden script is listed greyed out: it is not in the palette's dropdown.
         if (script.isHidden) {
-            for (short column = ScriptStarTab; column <= ScriptUpdatedTab; ++column) {
+            for (short column = ScriptStarTab; column <= ScriptCreatedTab; ++column) {
                 scriptList.SetTabItemColor (item, column, grey);
             }
         }
@@ -4506,6 +4534,7 @@ void ScriptManager::ListBoxContextMenuRequested (const DG::ListBoxContextMenuEve
             { ScriptSecondTab, onMine ? ID_SCRIPT_MANAGER_STRINGS_SOURCE_COLUMN : ID_SCRIPT_MANAGER_STRINGS_CATEGORY_COLUMN },
             { ScriptAuthorTab, ID_SCRIPT_MANAGER_STRINGS_AUTHOR_COLUMN },
             { ScriptUpdatedTab, ID_SCRIPT_MANAGER_STRINGS_UPDATED_COLUMN },
+            { ScriptCreatedTab, 0 },
             { ScriptThirdTab, ID_SCRIPT_MANAGER_STRINGS_STATUS_COLUMN }
         };
         if (onMine) {
@@ -4514,7 +4543,7 @@ void ScriptManager::ListBoxContextMenuRequested (const DG::ListBoxContextMenuEve
         std::vector<std::pair<ULong, GS::UniString>> items;
         for (const auto& column : columns) {
             items.push_back ({ ToggleColumnFirstCommand + column.first,
-                (scriptColumnShown[column.first] ? GS::UniString ("\xE2\x9C\x93  ", CC_UTF8) : GS::UniString ("     ")) + ManagerText (column.second) });
+                (scriptColumnShown[column.first] ? GS::UniString ("\xE2\x9C\x93  ", CC_UTF8) : GS::UniString ("     ")) + (column.second == 0 ? GS::UniString ("Created") : ManagerText (column.second)) });
         }
         items.push_back ({ 0, GS::EmptyUniString });
         items.push_back ({ ResetColumnsCommand, ManagerText (ID_SCRIPT_MANAGER_STRINGS_RESET_COLUMNS) });
@@ -4524,7 +4553,11 @@ void ScriptManager::ListBoxContextMenuRequested (const DG::ListBoxContextMenuEve
         } else if (chosen > ToggleColumnFirstCommand && chosen <= ToggleColumnFirstCommand + ScriptColumnCount) {
             const short column = static_cast<short> (chosen - ToggleColumnFirstCommand);
             scriptColumnShown[column] = !scriptColumnShown[column];
+            // The header keeps its old borders until the window is laid out again, so a click on a header after
+            // hiding a column hit the column that was there before: lay the window out as Reset columns does.
+            LayoutItems ();
             RefreshScriptList ();
+            scriptList.Invalidate ();
         }
         if (processed != nullptr) {
             *processed = true;
@@ -5830,13 +5863,13 @@ void ScriptManager::ListBoxHeaderItemClicked (const DG::ListBoxHeaderItemClickEv
         return;
     }
     if (column != ScriptNameTab && column != ScriptSecondTab && column != ScriptThirdTab && !(onMine && column == ScriptShortcutTab) &&
-        column != ScriptAuthorTab && column != ScriptUpdatedTab) {
+        column != ScriptAuthorTab && column != ScriptUpdatedTab && column != ScriptCreatedTab) {
         return;
     }
     if (onMine) {
         const MineSortOrder order = column == ScriptSecondTab ? MineSortOrder::Source : column == ScriptThirdTab ? MineSortOrder::Status :
             column == ScriptShortcutTab ? MineSortOrder::Shortcut : column == ScriptAuthorTab ? MineSortOrder::Author :
-            column == ScriptUpdatedTab ? MineSortOrder::Updated : MineSortOrder::Name;
+            column == ScriptUpdatedTab ? MineSortOrder::Updated : column == ScriptCreatedTab ? MineSortOrder::Created : MineSortOrder::Name;
         mineSortReversed = order == mineSortOrder && !mineSortReversed;
         mineSortOrder = order;
         RefreshScriptList ();
@@ -5851,6 +5884,8 @@ void ScriptManager::ListBoxHeaderItemClicked (const DG::ListBoxHeaderItemClickEv
         order = SortOrder::Author;
     } else if (column == ScriptUpdatedTab) {
         order = SortOrder::Updated;
+    } else if (column == ScriptCreatedTab) {
+        order = SortOrder::Created;
     }
     sortReversed = order == sortOrder && !sortReversed;
     sortOrder = order;
@@ -5883,6 +5918,9 @@ void ScriptManager::ResetColumns ()
     for (bool& shown : scriptColumnShown) {
         shown = true;
     }
+    draggedAuthorWidth = 0;
+    draggedUpdatedWidth = 0;
+    draggedCreatedWidth = 0;
     SaveWidths ();
     LayoutItems ();
 }
@@ -5898,6 +5936,17 @@ short ScriptManager::ListBoxHeaderItemResizeExited (const DG::ListBoxHeaderItemR
     }
     const bool onMine = GetCurrentTab () == Tab::Mine;
     const short column = ev.GetHeaderItem ();
+    // PROTOTYPE (#4433): the author, updated and created columns keep the width they are dragged to; the name takes the rest.
+    if (column == ScriptAuthorTab || column == ScriptUpdatedTab || column == ScriptCreatedTab) {
+        short newWidth = scriptList.GetHeaderItemSize (column);
+        if (newWidth < MinColumnWidth) {
+            newWidth = MinColumnWidth;
+        }
+        (column == ScriptAuthorTab ? draggedAuthorWidth : column == ScriptUpdatedTab ? draggedUpdatedWidth : draggedCreatedWidth) = newWidth;
+        LayoutScriptListColumns ();
+        scriptList.Invalidate ();
+        return 0;
+    }
     if (column != ScriptNameTab && column != ScriptSecondTab && column != ScriptThirdTab &&
         !(onMine && column == ScriptShortcutTab)) {
         return 0;

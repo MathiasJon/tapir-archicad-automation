@@ -306,7 +306,8 @@ private:
         Author,     // by the author's name, then by name
         Updated,    // the newest version's day, the newest first, then by name; scripts without a day last
         Status,     // an update, New, kept, installed, then the others; then by name (#3480)
-        Favourite   // the star's header: the favourites first, then by name; no item of sortPopUp (#4412)
+        Favourite,  // the star's header: the favourites first, then by name; no item of sortPopUp (#4412)
+        Created     // PROTOTYPE (#4433): the first version's day, the newest first
     };
     SortOrder                sortOrder = SortOrder::Name;
     // The Installed tab's order, by the column header clicked last (#3480).
@@ -318,7 +319,8 @@ private:
         Favourite,  // the star: the favourites first (#4412)
         Shortcut,  // by the slot, the scripts on no slot last (#4416)
         Author,    // PROTOTYPE (#4433)
-        Updated
+        Updated,
+        Created
     };
     MineSortOrder           mineSortOrder = MineSortOrder::Name;
     // A second click on the same column header reverses the order, on either tab.
