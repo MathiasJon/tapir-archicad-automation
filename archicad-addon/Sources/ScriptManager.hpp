@@ -316,7 +316,9 @@ private:
         Status,
         Shown,      // the eye: the scripts in the palette's dropdown first, then the hidden ones (#4412)
         Favourite,  // the star: the favourites first (#4412)
-        Shortcut   // by the slot, the scripts on no slot last (#4416)
+        Shortcut,  // by the slot, the scripts on no slot last (#4416)
+        Author,    // PROTOTYPE (#4433)
+        Updated
     };
     MineSortOrder           mineSortOrder = MineSortOrder::Name;
     // A second click on the same column header reverses the order, on either tab.
