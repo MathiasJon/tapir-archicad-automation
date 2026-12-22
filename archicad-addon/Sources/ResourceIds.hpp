@@ -600,7 +600,7 @@
 #define ID_SCRIPT_MANAGER_STRINGS_TIP_UPDATE_TAPIR   164
 // The All row of the group of Favourites, Updates available, Hidden, New, Not installed, ... (#4429)
 #define ID_SCRIPT_MANAGER_STRINGS_ALL_STATUSES   165
-// My scripts' Shortcut column and pop-up (#4416)
+// Installed's Shortcut column and pop-up (#4416)
 #define ID_SCRIPT_MANAGER_STRINGS_SHORTCUT_COLUMN 166
 #define ID_SCRIPT_MANAGER_STRINGS_SHORTCUT_NONE  167
 #define ID_SCRIPT_MANAGER_STRINGS_SHORTCUT_ITEM  168   // a slot of the pop-up and the script on it
