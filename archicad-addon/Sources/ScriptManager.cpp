@@ -1346,6 +1346,7 @@ static constexpr DGUserData FilterWasBuiltIn = 7;
 static constexpr DGUserData FilterAllSources = 8;
 static constexpr DGUserData FilterAllCategories = 9;
 static constexpr DGUserData FilterAllStatuses = 10;
+static constexpr DGUserData FilterCompatible = 11;   // PROTOTYPE (#4433 item 8): Marketplace's Compatible, kept in fitsCheckBox (hidden)
 static constexpr DGUserData FilterSourceFirst = 100;
 static constexpr DGUserData FilterCategoryFirst = 1000;
 
@@ -2358,6 +2359,10 @@ bool ScriptManager::MatchesFilter (size_t index, DGUserData filter) const
     if (filter == FilterWasBuiltIn) {
         return WasBuiltIn (script.slug);
     }
+    if (filter == FilterCompatible) {
+        GS::UniString reason;
+        return FitsThisArchicad (script, reason);
+    }
     if (filter >= FilterCategoryFirst && filter < FilterCategoryFirst + CategoryCount) {
         return script.category == CategoryKeys[filter - FilterCategoryFirst];
     }
@@ -2510,7 +2515,7 @@ void ScriptManager::RefreshTabTexts ()
     availableTab.SetText (GS::UniString::Printf (ManagerText (ID_SCRIPT_MANAGER_STRINGS_AVAILABLE_TAB), getCount));
 
     const Tab tab = GetCurrentTab ();
-    fitsCheckBox.SetVisibility (tab == Tab::Get);
+    fitsCheckBox.SetVisibility (false);   // PROTOTYPE: Compatible is a filter
     sortPopUp.SetVisibility (tab == Tab::Get);
     creatorList.SetVisibility (tab == Tab::Get && !isNarrow);
     creatorPopUp.SetVisibility (tab == Tab::Get && isNarrow);
@@ -2548,12 +2553,28 @@ void ScriptManager::RefreshFilterList ()
     const std::vector<DGUserData> selected = GetSelectedFilters ();
     // Only the filters picked are shown selected; an All row is a heading, never selected (#4429).
     const auto isSelected = [&] (DGUserData code) {
+        if (code == FilterCompatible) {
+            return fitsCheckBox.IsChecked ();
+        }
         return HeadGroup (code) < 0 && std::find (selected.begin (), selected.end (), code) != selected.end ();
     };
     std::vector<Filter> filters;
     // The count of a filter, or of an All row: the scripts of the selection with this filter in place of the others of
     // its group, or with none of its group.
     const auto countOf = [&] (DGUserData code) {
+        if (code == FilterCompatible) {
+            // The scripts of the search, the creators and the other filters that are made for this Archicad and Tapir
+            const GS::UniString search = ToLowerCased (searchBox.GetText ());
+            int count = 0;
+            for (size_t i = 0; i < scripts.size (); ++i) {
+                GS::UniString reason;
+                if (scripts[i].inCatalogue && MatchesSearch (scripts[i], search) && MatchesCreators (scripts[i]) &&
+                    MatchesFilters (i, selected) && FitsThisArchicad (scripts[i], reason)) {
+                    ++count;
+                }
+            }
+            return count;
+        }
         const int headGroup = HeadGroup (code);
         const int group = headGroup >= 0 ? headGroup : FilterGroup (code);
         std::vector<DGUserData> combination;
@@ -2611,6 +2632,7 @@ void ScriptManager::RefreshFilterList ()
     } else {
         addGroup (FilterAllCategories, ManagerText (ID_SCRIPT_MANAGER_STRINGS_ALL_CATEGORIES), categories, true);
         addGroup (FilterAllStatuses, ManagerText (ID_SCRIPT_MANAGER_STRINGS_ALL_STATUSES), {
+            { FilterCompatible, GS::UniString ("Compatible") },
             { FilterFavourites, favouritesText },
             { FilterNew, ManagerText (ID_SCRIPT_MANAGER_STRINGS_FILTER_NEW) },
             { FilterNotInstalled, ManagerText (ID_SCRIPT_MANAGER_STRINGS_FILTER_NOT_INSTALLED) },
@@ -5061,7 +5083,7 @@ void ScriptManager::LayoutItems ()
         creatorList.SetVisibility (!onMine);
         creatorPopUp.SetVisibility (false);
         sortPopUp.SetVisibility (!onMine);
-        fitsCheckBox.SetVisibility (!onMine);
+        fitsCheckBox.SetVisibility (false);   // PROTOTYPE: Compatible is a filter
     } else {
         constexpr short margin = 8;
         const short contentWidth = static_cast<short> (width - 2 * margin);
@@ -5111,7 +5133,7 @@ void ScriptManager::LayoutItems ()
         const short fitsWidth = static_cast<short> (contentWidth / 2 < 190 ? contentWidth / 2 : 190);
         PlaceItem (fitsCheckBox, margin, rowA, fitsWidth, 18);
         PlaceItem (creatorPopUp, static_cast<short> (margin + fitsWidth + 4), static_cast<short> (rowA - 2), static_cast<short> (contentWidth - fitsWidth - 4), 22);
-        fitsCheckBox.SetVisibility (!onMine);
+        fitsCheckBox.SetVisibility (false);   // PROTOTYPE: Compatible is a filter
         creatorPopUp.SetVisibility (!onMine);
         PlaceItem (runButton, margin, rowB, 64, 24);
         PlaceItem (stopButton, static_cast<short> (margin + 68), rowB, 64, 24);
@@ -5468,6 +5490,18 @@ void ScriptManager::FilterListSelectionChanged ()
     const bool clickShift = filterClickShift;
     filterClickItem = 0;
     filterClickShift = false;
+    // PROTOTYPE (#4433 item 8): a click on Compatible switches it on or off and keeps the other filters; a click on
+    // another filter keeps Compatible as it was.
+    if (clickItem >= 1 && clickItem <= categoryList.GetItemCount () && categoryList.GetItemValue (clickItem) == FilterCompatible) {
+        if (fitsCheckBox.IsChecked ()) {
+            fitsCheckBox.Uncheck ();
+        } else {
+            fitsCheckBox.Check ();
+        }
+        SetSelectedFilters (before);
+        RefreshAll ();
+        return;
+    }
     const auto withoutGroup = [&] (int group) {
         std::vector<DGUserData> kept;
         for (DGUserData code : before) {
