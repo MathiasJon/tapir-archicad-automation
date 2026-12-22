@@ -3944,7 +3944,9 @@ void ScriptManager::RefreshLocalScriptList ()
             itemsToSelect.Push (item);
         }
     }
-    if (itemsToSelect.IsEmpty () && scriptList.GetItemCount () > 0) {
+    // The first script only when none was selected before: a script that is no longer listed (moved, renamed, removed,
+    // or left out by the filter or the search) leaves nothing selected, so Run never starts another script (#4437).
+    if (itemsToSelect.IsEmpty () && selectedLocalLocation.IsEmpty () && scriptList.GetItemCount () > 0) {
         itemsToSelect.Push (1);
     }
     for (short item : itemsToSelect) {
