@@ -1,3 +1,6 @@
+#include <chrono>
+#include <fstream>
+#include <cstdlib>
 #include "ScriptManager.hpp"
 #include "ResourceIds.hpp"
 #include "AddOnVersion.hpp"
@@ -1344,6 +1347,18 @@ static GS::UniString AuthorKey (const ScriptManager::Script& script)
         return "github:" + ToLowerCased (script.authorGithub);
     }
     return "name:" + script.authorName;
+}
+
+// PROTOTYPE (debug of Compatible): one line per event in ~/Documents/tapir-tests/combine2/compatible-log.txt
+static void CompatibleLog (const char* text, long a = 0, long b = 0)
+{
+    const char* home = std::getenv ("HOME");
+    if (home == nullptr) {
+        return;
+    }
+    std::ofstream file (std::string (home) + "/Documents/tapir-tests/combine2/compatible-log.txt", std::ios::app);
+    const auto now = std::chrono::duration_cast<std::chrono::milliseconds> (std::chrono::steady_clock::now ().time_since_epoch ()).count ();
+    file << now << " " << text << " " << a << " " << b << "\n";
 }
 
 // PROTOTYPE (#4433): the day the script came out: its first version's, else the oldest day a version has.
@@ -3195,8 +3210,7 @@ void ScriptManager::ApplyNarrowVisibility ()
     }
     DG::Item* const wideOnlyItems[] = {
         &archicadLabel, &archicadValue, &tapirLabel, &tapirValue, &licenceLabel, &licenceValue, &whatIsNewTitle,
-        &changelogText, &catalogueTimeText, &versionLabel, &versionPopUp, &keepCheckBox, &copyButton, &removeButton,
-        &folderButton, &reportButton, &undoText, &undoButton, &updateAllButton, &shareButton,
+        &changelogText, &catalogueTimeText, &versionLabel, &versionPopUp, &keepCheckBox, &undoText, &undoButton, &updateAllButton, &shareButton,
         &scriptsPageButton, &creatorList, &categoryLabel, &categoryValue, &versionStateText, &shortcutLabel,
         &shortcutPopUp, &menuNameLabel, &menuNameEdit
     };
@@ -4560,14 +4574,15 @@ void ScriptManager::ListBoxContextMenuRequested (const DG::ListBoxContextMenuEve
         const bool onMine = GetCurrentTab () == Tab::Mine;
         std::vector<std::pair<short, Int32>> columns = {
             { ScriptSecondTab, onMine ? ID_SCRIPT_MANAGER_STRINGS_SOURCE_COLUMN : ID_SCRIPT_MANAGER_STRINGS_CATEGORY_COLUMN },
-            { ScriptAuthorTab, ID_SCRIPT_MANAGER_STRINGS_AUTHOR_COLUMN },
-            { ScriptUpdatedTab, ID_SCRIPT_MANAGER_STRINGS_UPDATED_COLUMN },
-            { ScriptCreatedTab, 0 },
             { ScriptThirdTab, ID_SCRIPT_MANAGER_STRINGS_STATUS_COLUMN }
         };
+        // In the order of the list's columns
         if (onMine) {
             columns.push_back ({ ScriptShortcutTab, ID_SCRIPT_MANAGER_STRINGS_SHORTCUT_COLUMN });
         }
+        columns.push_back ({ ScriptAuthorTab, ID_SCRIPT_MANAGER_STRINGS_AUTHOR_COLUMN });
+        columns.push_back ({ ScriptUpdatedTab, ID_SCRIPT_MANAGER_STRINGS_UPDATED_COLUMN });
+        columns.push_back ({ ScriptCreatedTab, 0 });
         std::vector<std::pair<ULong, GS::UniString>> items;
         for (const auto& column : columns) {
             items.push_back ({ ToggleColumnFirstCommand + column.first,
@@ -5234,7 +5249,15 @@ void ScriptManager::LayoutItems ()
         const short rowC = static_cast<short> (height - 34);
         const short rowB = static_cast<short> (height - 62);
         const short rowA = static_cast<short> (height - 86);
-        const short bottomTop = static_cast<short> (rowA - 4);
+        // PROTOTYPE: the details' other buttons, two to a row, above them (they were left out of the narrow layout)
+        const short rowE = static_cast<short> (rowA - 30);
+        const short rowF = static_cast<short> (rowE - 28);
+        const short bottomTop = static_cast<short> (rowF - 4);
+        const short halfWidth = static_cast<short> ((contentWidth - 4) / 2);
+        PlaceItem (copyButton, margin, rowF, halfWidth, 24);
+        PlaceItem (removeButton, static_cast<short> (margin + halfWidth + 4), rowF, static_cast<short> (contentWidth - halfWidth - 4), 24);
+        PlaceItem (folderButton, margin, rowE, halfWidth, 24);
+        PlaceItem (reportButton, static_cast<short> (margin + halfWidth + 4), rowE, static_cast<short> (contentWidth - halfWidth - 4), 24);
         constexpr short listTop = 90;
         constexpr short detailsHeader = 110;   // name, author line, summary and what it changes
         short listHeight = static_cast<short> ((bottomTop - listTop - detailsHeader - 6) * 55 / 100);
@@ -5615,6 +5638,7 @@ void ScriptManager::ClickEye (short row)
 // selected before.
 void ScriptManager::FilterListSelectionChanged ()
 {
+    CompatibleLog ("selection changed clickItem/checked", filterClickItem, fitsCheckBox.IsChecked () ? 1 : 0);
     const std::vector<DGUserData> before = GetSelectedFilters ();
     const short clickItem = filterClickItem;
     const bool clickShift = filterClickShift;
@@ -5713,10 +5737,17 @@ void ScriptManager::ListBoxMouseDown (const DG::ListBoxMouseDownEvent& ev, bool*
         // PROTOTYPE (#4433 item 8): the press on Compatible only switches it, and the list does not select (the
         // selection change, when the list still makes one, only shows the other filters again); its heading does nothing.
         const short item = filterClickItem;
+        CompatibleLog ("mousedown item/code", item, item >= 1 && item <= categoryList.GetItemCount () ? static_cast<long> (categoryList.GetItemValue (item)) : -1);
         if (item >= 1 && item <= categoryList.GetItemCount ()) {
             const DGUserData code = categoryList.GetItemValue (item);
             if (code == FilterCompatible || code == FilterCompatibleHead) {
-                if (code == FilterCompatible) {
+                // The same press can come twice: switch once per 400 ms at most.
+                static long long lastSwitch = 0;
+                const long long now = std::chrono::duration_cast<std::chrono::milliseconds> (std::chrono::steady_clock::now ().time_since_epoch ()).count ();
+                const bool repeated = now - lastSwitch < 400;
+                CompatibleLog ("compatible press repeated/checked", repeated ? 1 : 0, fitsCheckBox.IsChecked () ? 1 : 0);
+                if (code == FilterCompatible && !repeated) {
+                    lastSwitch = now;
                     if (fitsCheckBox.IsChecked ()) {
                         fitsCheckBox.Uncheck ();
                     } else {
