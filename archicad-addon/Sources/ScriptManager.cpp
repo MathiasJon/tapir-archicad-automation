@@ -2852,8 +2852,8 @@ void ScriptManager::SetupScriptListColumns ()
     LayoutScriptListColumns ();
 }
 
-// The eye of My scripts (#4412; no width on Get scripts), the favourite star (click it to star the script or take
-// the star away), the name, then on My scripts the source
+// The eye of Installed (#4412; no width on Get scripts), the favourite star (click it to star the script or take
+// the star away), the name, then on Installed the source
 // and on Get scripts what the list is ordered by (the category when it is the name), then the status: an update,
 // Kept, Installed or New; on My scripts last the shortcut slot and its keys (#4416). The name takes what the
 // others leave. The second, status and shortcut columns have the widths the user dragged (#4399, #4416), made smaller
