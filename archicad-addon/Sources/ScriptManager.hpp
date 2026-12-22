@@ -3,6 +3,7 @@
 #include "APIEnvir.h"
 #include "ACAPinc.h"
 #include "DGModule.hpp"
+#include "UDImprovedSearchTextEdit.hpp"
 #include "DGBrowser.hpp"
 #include "MarketplaceInstalls.hpp"
 #include "LocalScripts.hpp"
@@ -61,7 +62,8 @@ class ScriptManager final : public DG::Palette,
     public DG::RadioItemObserver,
     public DG::PopUpObserver,
     public DG::StaticTextObserver,
-    public DG::SplitterObserver
+    public DG::SplitterObserver,
+    public UD::ImprovedSearchEditObserver   // PROTOTYPE: the search field with the magnifier
 {
 public:
     // A version of a script, as in the catalogue. commit, url and sha256 are empty for a version that was never the
@@ -154,6 +156,8 @@ private:
 
     DG::TextEdit         searchEdit;
     DG::LeftText         searchLabel;    // "Search" before the search field, which cannot show a hint of its own
+    bool                 versionStateAddsInfo = false;   // PROTOTYPE (#4433 item 12)
+    UD::ImprovedSearchEdit searchBox;    // PROTOTYPE (#4433 item 6): the native search field, magnifier and hint; searchEdit and searchLabel stay hidden
     DG::RadioButton      availableTab;   // Marketplace
     DG::Button           copyButton;     // Make my own copy, or Edit for the user's own file
     DG::CheckBox         keepCheckBox;   // Keep this version
@@ -520,6 +524,7 @@ private:
         DG::DragDrop::Feedback* denyFeedback) override;
     virtual void ListBoxDropped (const DG::ListBoxDropTargetEvent& ev, DG::DragDrop::Effect* effect) override;
     virtual void TextEditChanged (const DG::TextEditChangeEvent& ev) override;
+    virtual void SearchTextChanged (const DG::SearchEditChangeEvent& ev) override;   // PROTOTYPE
     virtual void CheckItemChanged (const DG::CheckItemChangeEvent& ev) override;
     virtual void RadioItemChanged (const DG::RadioItemChangeEvent& ev) override;
     virtual void PopUpChanged (const DG::PopUpChangeEvent& ev) override;

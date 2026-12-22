@@ -1648,6 +1648,7 @@ ScriptManager::ScriptManager ()
     : DG::Palette (ACAPI_GetOwnResModule (), ID_SCRIPT_MANAGER, ACAPI_GetOwnResModule (), paletteGuid)
     , searchEdit (GetReference (), ID_SCRIPT_MANAGER_SEARCH)
     , searchLabel (GetReference (), ID_SCRIPT_MANAGER_SEARCH_LABEL)
+    , searchBox (GetReference (), DG::Rect (10, 10, 230, 32), GS::UniString ("Search scripts"))
     , availableTab (GetReference (), ID_SCRIPT_MANAGER_AVAILABLE_TAB)
     , copyButton (GetReference (), ID_SCRIPT_MANAGER_COPY)
     , keepCheckBox (GetReference (), ID_SCRIPT_MANAGER_KEEP)
@@ -1769,6 +1770,10 @@ ScriptManager::ScriptManager ()
     // Attached once the controls are set up, so that setting them up sends no change events here.
     Attach (*this);
     searchEdit.Attach (*this);
+    searchBox.Attach (*this);
+    searchEdit.Hide ();
+    searchLabel.Hide ();
+    searchBox.Show ();
     availableTab.Attach (*this);
     scriptsTab.Attach (*this);
     copyButton.Attach (*this);
@@ -1823,6 +1828,7 @@ ScriptManager::~ScriptManager ()
 {
     ScriptRunResults::Instance ().SetChangedHandler (nullptr);
     searchEdit.Detach (*this);
+    searchBox.Detach (*this);
     availableTab.Detach (*this);
     scriptsTab.Detach (*this);
     copyButton.Detach (*this);
@@ -2295,7 +2301,7 @@ static bool MatchesLocalSearch (const LocalScript& script, const GS::UniString& 
 std::vector<size_t> ScriptManager::GetScriptsOfTabAndSearch (bool withCreator) const
 {
     std::vector<size_t> result;
-    const GS::UniString search = ToLowerCased (searchEdit.GetText ());
+    const GS::UniString search = ToLowerCased (searchBox.GetText ());
     if (GetCurrentTab () == Tab::Mine) {
         for (UIndex i = 0; i < localScripts.GetSize (); ++i) {
             if (MatchesLocalSearch (localScripts[i], search)) {
@@ -2481,7 +2487,7 @@ void ScriptManager::RefreshTabTexts ()
     const bool canMakeOwnScripts = OfficePolicy::Current ().personalScripts;
     newScriptButton.SetStatus (canMakeOwnScripts);
     addScriptButton.SetStatus (canMakeOwnScripts);
-    const GS::UniString search = ToLowerCased (searchEdit.GetText ());
+    const GS::UniString search = ToLowerCased (searchBox.GetText ());
     const bool onlyFitting = fitsCheckBox.IsChecked ();
     int getCount = 0;
     int updateCount = 0;
@@ -3351,6 +3357,8 @@ void ScriptManager::ShowVersionState (const Script& script)
     const MarketplaceInstalls::InstalledScript* installed = GetInstalled (script);
     const ScriptVersion& newest = script.versions.front ();
     const GS::UniString pinnedVersion = OfficePolicy::Current ().PinnedVersion (script.slug);
+    // PROTOTYPE (#4433 item 12): the line only adds to the Version pop-up for an update or a pinned version
+    versionStateAddsInfo = installed != nullptr && installed->version != newest.version;
     if (installed != nullptr && !pinnedVersion.IsEmpty () && installed->version == pinnedVersion) {
         // The version the office policy pins (#3040), not necessarily the latest one, as the Version pop-up says.
         versionStateText.SetText (GS::UniString::Printf (RSGetIndString (ID_OFFICE_POLICY_STRINGS, ID_OFFICE_POLICY_STRINGS_STATE_PINNED, ACAPI_GetOwnResModule ()),
@@ -4729,7 +4737,7 @@ void ScriptManager::NewScript ()
     }
     selectedLocalLocation = location;
     mineSelection = FilterSelection ();
-    searchEdit.SetText (GS::EmptyUniString);
+    searchBox.SetText (GS::EmptyUniString);
     localActions.reload (false);   // refills the palette's list, and with it this one
     localActions.editFile (location);
 }
@@ -4982,8 +4990,7 @@ void ScriptManager::LayoutItems ()
 
     // Not between BeginMoveResizeItems and EndMoveResizeItems: moves there are applied twice
     if (!isNarrow) {
-        PlaceItem (searchLabel, 10, 12, 46, 18);
-        PlaceItem (searchEdit, 58, 10, 172, 22);
+        PlaceItem (searchBox, 10, 10, 220, 22);
         PlaceItem (refreshButton, static_cast<short> (width - 110), 9, 100, 24);
         // On Marketplace the creators take the lower part of the filters' column.
         const short filtersHeight = static_cast<short> (height - 94);
@@ -5058,8 +5065,7 @@ void ScriptManager::LayoutItems ()
     } else {
         constexpr short margin = 8;
         const short contentWidth = static_cast<short> (width - 2 * margin);
-        PlaceItem (searchLabel, margin, static_cast<short> (margin + 2), 46, 18);
-        PlaceItem (searchEdit, static_cast<short> (margin + 48), margin, static_cast<short> (contentWidth - 48), 22);
+        PlaceItem (searchBox, margin, margin, contentWidth, 22);
         // The filters and, on Marketplace, the order beside them, then Refresh
         const short filtersWidth = static_cast<short> (contentWidth - 118);
         const short filterWidth = onMine ? filtersWidth : static_cast<short> ((filtersWidth - 4) / 2);
@@ -5132,7 +5138,7 @@ void ScriptManager::LayoutItems ()
     // DG does not repaint the items that were moved or resized by itself: without this part of the window keeps what
     // the other layout drew.
     DG::Item* const allItems[] = {
-        &searchLabel, &searchEdit, &scriptsTab, &availableTab, &catalogueTimeText, &refreshButton, &categoryList,
+        &searchBox, &scriptsTab, &availableTab, &catalogueTimeText, &refreshButton, &categoryList,
         &categoryPopUp, &fitsCheckBox, &scriptList, &nameText, &bylineText, &summaryText, &changesLabel, &changesValue,
         &archicadLabel, &archicadValue, &tapirLabel, &tapirValue, &licenceLabel, &licenceValue, &whatIsNewTitle, &changelogText,
         &shareButton, &scriptsPageButton, &closeButton, &installButton, &removeButton, &updateButton,
@@ -5199,8 +5205,9 @@ void ScriptManager::LayoutDetails ()
         return;
     }
     const short height = GetClientHeight ();
-    const short w = GetDetailsWidth ();
-    const short x = static_cast<short> (GetClientWidth () - 10 - w);
+    // PROTOTYPE (#4433 item 10): about 10 px inside the details column on the left and the right
+    const short w = static_cast<short> (GetDetailsWidth () - 20);
+    const short x = static_cast<short> (GetClientWidth () - 10 - GetDetailsWidth () + 10);
     const short valueX = static_cast<short> (x + 105);
     const short valueWidth = static_cast<short> (w - 105);
     // The name as the title, the author line with Follow beside it, the version line (#4426)
@@ -5210,10 +5217,8 @@ void ScriptManager::LayoutDetails ()
     PlaceItem (bylineText, x, y, static_cast<short> (followCheckBox.IsVisible () ? w - 80 : w), 18);
     PlaceItem (followCheckBox, static_cast<short> (x + w - 76), y, 76, 18);
     y = static_cast<short> (y + 20);
-    if (versionStateText.IsVisible ()) {
-        PlaceItem (versionStateText, x, y, w, 16);
-        y = static_cast<short> (y + 18);
-    } else if (!bylineText.GetText ().IsEmpty () && GetChangelogHeight (bylineText.GetText (), w) > 18) {
+    // PROTOTYPE (#4433 item 12): the version once, in the Version row (below), not under the author
+    if (!bylineText.GetText ().IsEmpty () && GetChangelogHeight (bylineText.GetText (), w) > 18) {
         // A script on disk's author line that needs two lines
         PlaceItem (bylineText, x, static_cast<short> (y - 20), w, 32);
         y = static_cast<short> (y + 14);
@@ -5227,6 +5232,19 @@ void ScriptManager::LayoutDetails ()
         PlaceItem (versionLabel, x, static_cast<short> (y + 2), 100, 18);
         PlaceItem (versionPopUp, valueX, y, valueWidth, 22);
         y = static_cast<short> (y + 26);
+        // An update available or a pinned version, which the pop-up's items do not say, under it
+        if (versionStateText.IsVisible () && versionStateAddsInfo) {
+            PlaceItem (versionStateText, valueX, y, valueWidth, 16);
+            y = static_cast<short> (y + 18);
+        } else {
+            versionStateText.SetVisibility (false);
+        }
+    } else if (versionStateText.IsVisible ()) {
+        // No versions to choose: a plain Version row
+        versionLabel.SetVisibility (true);
+        PlaceItem (versionLabel, x, y, 100, 18);
+        PlaceItem (versionStateText, valueX, static_cast<short> (y + 1), valueWidth, 16);
+        y = static_cast<short> (y + 20);
     }
     if (keepCheckBox.IsVisible ()) {
         PlaceItem (keepCheckBox, x, y, w, 18);
@@ -5889,6 +5907,11 @@ void ScriptManager::TextEditChanged (const DG::TextEditChangeEvent& ev)
         return;
     }
     RefreshAll ();   // the search
+}
+
+void ScriptManager::SearchTextChanged (const DG::SearchEditChangeEvent&)
+{
+    RefreshAll ();   // PROTOTYPE: the native search field
 }
 
 void ScriptManager::CheckItemChanged (const DG::CheckItemChangeEvent& ev)
