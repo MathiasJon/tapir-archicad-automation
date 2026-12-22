@@ -530,6 +530,12 @@ private:
     virtual void TextEditChanged (const DG::TextEditChangeEvent& ev) override;
     virtual void SearchTextChanged (const DG::SearchEditChangeEvent& ev) override;   // PROTOTYPE
     virtual void SearchEnded (const DG::SearchEditChangeEvent& ev) override;   // PROTOTYPE: the clear button
+    // PROTOTYPE (#4433): the columns of the script list
+    bool          IsScriptColumnVisible (short column) const;
+    short         GetStoredColumnWidth (short column) const;
+    void          SetStoredColumnWidth (short column, short width);
+    short         GetDefaultColumnWidth (short column) const;
+    GS::UniString GetColumnTitle (short column) const;
     virtual void CheckItemChanged (const DG::CheckItemChangeEvent& ev) override;
     virtual void RadioItemChanged (const DG::RadioItemChangeEvent& ev) override;
     virtual void PopUpChanged (const DG::PopUpChangeEvent& ev) override;
