@@ -5559,14 +5559,11 @@ void ScriptManager::FilterListSelectionChanged ()
     filterClickShift = false;
     // PROTOTYPE (#4433 item 8): a click on Compatible switches it on or off and keeps the other filters; a click on
     // another filter keeps Compatible as it was.
+    // The click itself switches it (ListBoxClicked), as a click on a row shown selected changes no selection; here the
+    // other filters are only shown selected again.
     if (clickItem >= 1 && clickItem <= categoryList.GetItemCount () && categoryList.GetItemValue (clickItem) == FilterCompatible) {
-        if (fitsCheckBox.IsChecked ()) {
-            fitsCheckBox.Uncheck ();
-        } else {
-            fitsCheckBox.Check ();
-        }
         SetSelectedFilters (before);
-        RefreshAll ();
+        RefreshFilterList ();
         return;
     }
     const auto withoutGroup = [&] (int group) {
@@ -5656,6 +5653,19 @@ void ScriptManager::ListBoxMouseDown (const DG::ListBoxMouseDownEvent& ev, bool*
 // scripts it shows or hides the script, or the selected scripts, in the Tapir palette (#4412).
 void ScriptManager::ListBoxClicked (const DG::ListBoxClickEvent& ev)
 {
+    // PROTOTYPE (#4433 item 8): a click on Compatible switches it on or off and keeps the other filters.
+    if (ev.GetSource () == &categoryList) {
+        const short item = ev.GetListItem ();
+        if (item >= 1 && item <= categoryList.GetItemCount () && categoryList.GetItemValue (item) == FilterCompatible) {
+            if (fitsCheckBox.IsChecked ()) {
+                fitsCheckBox.Uncheck ();
+            } else {
+                fitsCheckBox.Check ();
+            }
+            RefreshAll ();
+        }
+        return;
+    }
     if (ev.GetSource () != &scriptList) {
         return;
     }
@@ -6017,9 +6027,22 @@ void ScriptManager::TextEditChanged (const DG::TextEditChangeEvent& ev)
     RefreshAll ();   // the search
 }
 
+// PROTOTYPE: the native search field. Its clear button ends the search without a text change event on macOS, so the
+// end of a search refreshes too, when the text is not the one the list was last refreshed with.
+static GS::UniString lastSearchText;
+
 void ScriptManager::SearchTextChanged (const DG::SearchEditChangeEvent&)
 {
-    RefreshAll ();   // PROTOTYPE: the native search field
+    lastSearchText = searchBox.GetText ();
+    RefreshAll ();
+}
+
+void ScriptManager::SearchEnded (const DG::SearchEditChangeEvent&)
+{
+    if (searchBox.GetText () != lastSearchText) {
+        lastSearchText = searchBox.GetText ();
+        RefreshAll ();
+    }
 }
 
 void ScriptManager::CheckItemChanged (const DG::CheckItemChangeEvent& ev)

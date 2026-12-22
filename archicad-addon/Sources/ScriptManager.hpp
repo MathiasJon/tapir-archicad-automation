@@ -527,6 +527,7 @@ private:
     virtual void ListBoxDropped (const DG::ListBoxDropTargetEvent& ev, DG::DragDrop::Effect* effect) override;
     virtual void TextEditChanged (const DG::TextEditChangeEvent& ev) override;
     virtual void SearchTextChanged (const DG::SearchEditChangeEvent& ev) override;   // PROTOTYPE
+    virtual void SearchEnded (const DG::SearchEditChangeEvent& ev) override;   // PROTOTYPE: the clear button
     virtual void CheckItemChanged (const DG::CheckItemChangeEvent& ev) override;
     virtual void RadioItemChanged (const DG::RadioItemChangeEvent& ev) override;
     virtual void PopUpChanged (const DG::PopUpChangeEvent& ev) override;
