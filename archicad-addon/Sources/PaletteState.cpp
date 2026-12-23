@@ -43,6 +43,7 @@ void PaletteState::Clear ()
     followedCreators.Clear ();
     knownScripts.Clear ();
     arrangement.Clear ();
+    displayNames.Clear ();
     selected.Clear ();
     width = 0;
     managerDetailsWidth = 0;
@@ -106,6 +107,12 @@ void PaletteState::Load ()
         }
         if (os.Contains ("arrangement")) {
             os.Get ("arrangement", arrangement);   // PROTOTYPE (#4434): kept as it is, "/" repeats
+        }
+        if (os.Contains ("displayNames")) {
+            os.Get ("displayNames", displayNames);   // PROTOTYPE (#4434 remark): key, name, key, name...
+            if (displayNames.GetSize () % 2 != 0) {
+                displayNames.DeleteLast ();
+            }
         }
 
         favourites = WithoutEmptyAndDuplicates (readFavourites);
@@ -185,6 +192,12 @@ void PaletteState::Save () const
                 arrangementList (entry);
             }
         }
+        if (!displayNames.IsEmpty ()) {
+            const auto& namesList = os.AddList<GS::UniString> ("displayNames");
+            for (const GS::UniString& entry : displayNames) {
+                namesList (entry);
+            }
+        }
 
         const IO::Location fileLoc = GetFileLocation ();
         IO::Location folderLoc = fileLoc;
@@ -215,6 +228,34 @@ static void SetContained (GS::Array<GS::UniString>& list, const GS::UniString& s
         }
     } else {
         list.DeleteAll (str);
+    }
+}
+
+GS::UniString PaletteState::DisplayName (const GS::UniString& scriptKey) const
+{
+    for (UIndex i = 0; i + 1 < displayNames.GetSize (); i += 2) {
+        if (displayNames[i] == scriptKey) {
+            return displayNames[i + 1];
+        }
+    }
+    return GS::EmptyUniString;
+}
+
+void PaletteState::SetDisplayName (const GS::UniString& scriptKey, const GS::UniString& name)
+{
+    for (UIndex i = 0; i + 1 < displayNames.GetSize (); i += 2) {
+        if (displayNames[i] == scriptKey) {
+            if (name.IsEmpty ()) {
+                displayNames.Delete (i, 2);
+            } else {
+                displayNames[i + 1] = name;
+            }
+            return;
+        }
+    }
+    if (!scriptKey.IsEmpty () && !name.IsEmpty ()) {
+        displayNames.Push (scriptKey);
+        displayNames.Push (name);
     }
 }
 

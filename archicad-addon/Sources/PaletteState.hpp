@@ -80,6 +80,11 @@ public:
     const GS::Array<GS::UniString>& Arrangement () const { return arrangement; }
     void SetArrangement (const GS::Array<GS::UniString>& value) { arrangement = value; }
 
+    // PROTOTYPE (#4434 remark): the name the palette shows for a script instead of its own, by the script's key (as
+    // the arrangement's); empty: its own name. Kept as "displayNames": key, name, key, name...
+    GS::UniString DisplayName (const GS::UniString& scriptKey) const;
+    void SetDisplayName (const GS::UniString& scriptKey, const GS::UniString& name);   // empty: its own name again
+
     static IO::Location GetFileLocation ();
 
 private:
@@ -91,6 +96,7 @@ private:
     GS::Array<GS::UniString> followedCreators;
     GS::Array<GS::UniString> knownScripts;
     GS::Array<GS::UniString> arrangement;
+    GS::Array<GS::UniString> displayNames;
     GS::UniString selected;
     short width = 0;
     short managerDetailsWidth = 0;

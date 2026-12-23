@@ -1536,6 +1536,9 @@ GS::UniString TapirPalette::GetDropdownLabel (const PopUpItemData& popUpData) co
         if (!data.marketplaceSlug.IsEmpty ()) {
             return data.baseDisplayText;
         }
+        if (!data.info.title.IsEmpty ()) {
+            return data.info.title;   // PROTOTYPE (#4434 remark): its title, with its spaces, as the Script Manager shows it
+        }
         IO::Name name;
         data.fileLocation.GetLastLocalName (&name);
         GS::UniString text = name.ToString ();
@@ -1545,6 +1548,11 @@ GS::UniString TapirPalette::GetDropdownLabel (const PopUpItemData& popUpData) co
         }
         return text;
     };
+    // PROTOTYPE (#4434 remark): the name the user gave it in the Script Manager, instead of its own
+    const GS::UniString displayName = paletteState.DisplayName (GetFavouriteKey (popUpData));
+    if (!displayName.IsEmpty ()) {
+        return displayName + ShortcutSuffix (popUpData);
+    }
     const GS::UniString name = shortName (popUpData);
     bool collides = false;
     for (const VisibleItem& item : visibleItems) {
@@ -1825,12 +1833,13 @@ static GS::UniString GetBuiltInEntry (const Config::Repository* repo, const GS::
 static GS::UniString GetScriptSource (const Config::Repository* repo, const GS::UniString& sourceName, bool isUsersOwn, const GS::UniString& customFolderName)
 {
     if (isUsersOwn) {
-        const GS::UniString myScripts = LocalScriptText (ID_LOCAL_SCRIPT_STRINGS_MY_SCRIPTS);
+        const GS::UniString myScripts = FixedSourceName (ID_LOCAL_SCRIPT_STRINGS_MY_SCRIPTS);
         if (customFolderName.IsEmpty ()) {
             return myScripts;
         }
         // A subfolder named like one of the first sources would fall into its filter: it stays My scripts.
-        const GS::UniString reserved[] = { myScripts, LocalScriptText (ID_LOCAL_SCRIPT_STRINGS_BUILT_IN), LocalScriptText (ID_LOCAL_SCRIPT_STRINGS_MARKETPLACE) };
+        const GS::UniString reserved[] = { myScripts, FixedSourceName (ID_LOCAL_SCRIPT_STRINGS_BUILT_IN), LocalScriptText (ID_LOCAL_SCRIPT_STRINGS_MARKETPLACE),
+            LocalScriptText (ID_LOCAL_SCRIPT_STRINGS_MY_SCRIPTS), LocalScriptText (ID_LOCAL_SCRIPT_STRINGS_BUILT_IN) };
         for (const GS::UniString& name : reserved) {
             if (customFolderName.Compare (name, CaseInsensitive) == GS::UniString::Equal) {
                 return myScripts;
@@ -1848,7 +1857,7 @@ static GS::UniString GetScriptSource (const Config::Repository* repo, const GS::
             folder = GS::UniString (folder.GetSubstring (1, folder.GetLength () - 1));
         }
         if (folder.BeginsWith (GS::UniString ("builtin-scripts"))) {
-            return LocalScriptText (ID_LOCAL_SCRIPT_STRINGS_BUILT_IN);
+            return FixedSourceName (ID_LOCAL_SCRIPT_STRINGS_BUILT_IN);
         }
         if (folder.BeginsWith (GS::UniString ("marketplace"))) {
             return LocalScriptText (ID_LOCAL_SCRIPT_STRINGS_MARKETPLACE);
@@ -1881,7 +1890,7 @@ GS::Array<LocalScript> TapirPalette::GetLocalScripts () const
             // A kept copy of a built-in script is still Built-in to the user; it is installed like a marketplace script.
             script.source = list.first != &marketplaceScripts
                 ? GetScriptSource (popUpItemData->repo.get (), popUpItemData->sourceName, list.second, popUpItemData->customFolderName)
-                : LocalScriptText (popUpItemData->keptBuiltInEntry.IsEmpty () ? ID_LOCAL_SCRIPT_STRINGS_MARKETPLACE : ID_LOCAL_SCRIPT_STRINGS_BUILT_IN);
+                : FixedSourceName (popUpItemData->keptBuiltInEntry.IsEmpty () ? ID_LOCAL_SCRIPT_STRINGS_MARKETPLACE : ID_LOCAL_SCRIPT_STRINGS_BUILT_IN);
             if (!popUpItemData->repoRelLoc.IsEmpty ()) {
                 script.webUrl = GetScriptWebUrl (*popUpItemData);
             }
@@ -1907,6 +1916,7 @@ GS::Array<LocalScript> TapirPalette::GetLocalScripts () const
             script.isHidden = popUpItemData->marketplaceHidden || paletteState.IsHidden (GetScriptPath (*popUpItemData));
             script.isFavourite = IsFavouriteScript (*popUpItemData);
             script.arrangementKey = GetFavouriteKey (*popUpItemData);
+            script.displayName = paletteState.DisplayName (script.arrangementKey);
             script.info = popUpItemData->info;
             scripts.Push (script);
         }
@@ -1938,6 +1948,13 @@ LocalScriptActions TapirPalette::GetLocalScriptActions ()
     actions.addScripts = [this] (const GS::Array<IO::Location>& files) { AddScriptFiles (files); };
     actions.addScriptWithDialog = [this] () { AddNewScript (); };
     actions.setHidden = [this] (const LocalScript& script, bool isHidden) { SetScriptHidden (script, isHidden); };
+    actions.setDisplayName = [this] (const GS::UniString& key, const GS::UniString& name) {
+        GS::UniString trimmed = name;
+        trimmed.Trim ();
+        paletteState.SetDisplayName (key, trimmed);
+        paletteState.Save ();
+        RebuildScriptPopUp (GetSelectedScript ());   // the dropdown shows it; the Script Manager reads the scripts again
+    };
     actions.reload = [this] (bool download) { ReloadAllScripts (download); };
     actions.setFavourite = [this] (const LocalScript& script, bool isFavourite) {
         for (const GS::Ref<PopUpItemData>& popUpItemData : GetAllScripts ()) {
