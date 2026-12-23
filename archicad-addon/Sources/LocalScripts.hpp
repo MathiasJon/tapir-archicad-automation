@@ -37,6 +37,7 @@ struct LocalScript
     GS::UniString repoName;
     GS::UniString repoFolder;          // its relativeLoc
     GS::UniString folderPath;          // the localFolders entry's path of a local folder's script
+    GS::UniString arrangementKey;      // PROTOTYPE (#4434): its key in palette.json's arrangement
     ScriptInfo    info;
 };
 
@@ -64,4 +65,8 @@ struct LocalScriptActions
     // scripts of theirs the user has seen (#3480); savePaletteState writes it.
     std::function<PaletteState& ()>                           paletteState;
     std::function<void ()>                                    savePaletteState;
+    // PROTOTYPE (#4434): the dropdown's list as the palette shows it without an arrangement (its sections as folders),
+    // in palette.json's arrangement format; and the arrangement changed, so the dropdown is built again.
+    std::function<GS::Array<GS::UniString> ()>                defaultArrangement;
+    std::function<void ()>                                    arrangementChanged;
 };

@@ -15,6 +15,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include "DGWin.h"
 #endif
 
 namespace {
@@ -245,4 +246,19 @@ void TapirPalette::SetPaletteWidth (short width)
     }
 #endif
     changingWidth = false;
+}
+
+// PROTOTYPE (#4434): an item laid over another (the Script Manager's folder name edited in its row) gets the clicks
+// only when it is above it among the dialog's windows; DG has no call for that.
+void BringDialogItemToFront (short dialId, short itemId)
+{
+#if defined (WINDOWS)
+    const HWND itemWindow = DGGetDialogItemWindow (dialId, itemId);
+    if (itemWindow != nullptr) {
+        ::SetWindowPos (itemWindow, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+#else
+    (void) dialId;
+    (void) itemId;
+#endif
 }

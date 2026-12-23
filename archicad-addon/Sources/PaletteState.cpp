@@ -42,9 +42,13 @@ void PaletteState::Clear ()
     hidden.Clear ();
     followedCreators.Clear ();
     knownScripts.Clear ();
+    arrangement.Clear ();
     selected.Clear ();
     width = 0;
     managerDetailsWidth = 0;
+    managerFiltersWidth = 0;
+    managerPaletteSourceWidth = 0;
+    managerPaletteCategoryWidth = 0;
     managerSecondWidth = 0;
     managerStatusWidth = 0;
     managerShortcutWidth = 0;
@@ -100,6 +104,9 @@ void PaletteState::Load ()
         if (os.Contains ("selected")) {
             os.Get ("selected", readSelected);
         }
+        if (os.Contains ("arrangement")) {
+            os.Get ("arrangement", arrangement);   // PROTOTYPE (#4434): kept as it is, "/" repeats
+        }
 
         favourites = WithoutEmptyAndDuplicates (readFavourites);
         recent = WithoutEmptyAndDuplicates (readRecent);
@@ -115,6 +122,9 @@ void PaletteState::Load ()
             width = static_cast<short> (readWidth);
         }
         managerDetailsWidth = ReadWidth (os, "managerDetailsWidth");
+        managerFiltersWidth = ReadWidth (os, "managerFiltersWidth");
+        managerPaletteSourceWidth = ReadWidth (os, "managerPaletteSourceWidth");
+        managerPaletteCategoryWidth = ReadWidth (os, "managerPaletteCategoryWidth");
         managerSecondWidth = ReadWidth (os, "managerSecondWidth");
         managerStatusWidth = ReadWidth (os, "managerStatusWidth");
         managerShortcutWidth = ReadWidth (os, "managerShortcutWidth");
@@ -143,6 +153,13 @@ void PaletteState::Save () const
         if (managerDetailsWidth > 0) {
             os.Add ("managerDetailsWidth", static_cast<Int32> (managerDetailsWidth));
         }
+        if (managerFiltersWidth > 0) {
+            os.Add ("managerFiltersWidth", static_cast<Int32> (managerFiltersWidth));
+        }
+        if (managerPaletteSourceWidth > 0 && managerPaletteCategoryWidth > 0) {
+            os.Add ("managerPaletteSourceWidth", static_cast<Int32> (managerPaletteSourceWidth));
+            os.Add ("managerPaletteCategoryWidth", static_cast<Int32> (managerPaletteCategoryWidth));
+        }
         if (managerSecondWidth > 0 && managerStatusWidth > 0) {
             os.Add ("managerSecondWidth", static_cast<Int32> (managerSecondWidth));
             os.Add ("managerStatusWidth", static_cast<Int32> (managerStatusWidth));
@@ -161,6 +178,12 @@ void PaletteState::Save () const
         const auto& knownList = os.AddList<GS::UniString> ("knownScripts");
         for (const GS::UniString& slug : knownScripts) {
             knownList (slug);
+        }
+        if (!arrangement.IsEmpty ()) {
+            const auto& arrangementList = os.AddList<GS::UniString> ("arrangement");
+            for (const GS::UniString& entry : arrangement) {
+                arrangementList (entry);
+            }
         }
 
         const IO::Location fileLoc = GetFileLocation ();

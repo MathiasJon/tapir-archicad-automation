@@ -12,6 +12,7 @@
 #include <ctime>
 #include <utility>
 #include <vector>
+#include <set>
 
 // The Tapir Script Manager (#2408): a resizable window with two tabs (#3446).
 //
@@ -226,11 +227,64 @@ private:
     // Between the list and the details (wide layout): dragging it sets the details' width, a double-click gives it back
     // to the automatic layout (#4399). Made here, not in the resource, so the translations need no new item.
     DG::Splitter         detailsSplitter;
+    DG::Splitter         filtersSplitter;   // between the filters' column (the Palette tab's actions) and the list
+
+    // PROTOTYPE (#4434): the Palette tab, made here, not in the resource. It arranges the palette's dropdown below the
+    // favourites: folders of the user's own and the order of the scripts, kept in palette.json (PaletteState::
+    // Arrangement). While it is shown every other item of the window is hidden, and shown again as it was when it is left.
+    struct PaletteNode {
+        bool                       isFolder = false;
+        GS::UniString              key;        // a script's arrangement key, or a folder's name
+        std::vector<GS::UniString> children;   // a folder's scripts, by their keys
+    };
+    struct PaletteRow {
+        size_t node = 0;
+        Int32  child = -1;   // -1: the node itself
+    };
+    DG::RadioButton      paletteTab;
+    DG::MultiSelListBox  paletteList;   // several scripts can be selected and moved together
+    DG::LeftText         paletteFolderLabel;
+    DG::TextEdit         paletteFolderEdit;
+    DG::Button           paletteNewFolderButton;
+    DG::Button           paletteRenameButton;
+    DG::Button           paletteDeleteFolderButton;
+    DG::Button           paletteUpButton;
+    DG::Button           paletteDownButton;
+    DG::LeftText         paletteMoveLabel;
+    DG::PopUp            paletteMovePopUp;   // Move to: the top level, then each folder
+    DG::Button           paletteResetButton;
+    DG::LeftText         paletteHintText;
+    DG::TextEdit         paletteInlineEdit;   // a folder's name, edited in its row after a double-click
+    std::vector<PaletteNode> paletteNodes;
+    std::vector<PaletteRow>  paletteRows;    // the row of each item of paletteList, from its first
+    std::vector<std::pair<DG::Item*, bool>> visibilityBeforePalette;   // the other items, as the Palette tab found them
+    bool                 isOnPaletteTab = false;
+    bool                 isFillingPalette = false;
+    bool                 isSavingPalette = false;
+    bool                 pendingPaletteRefresh = false;   // after a drag: the list is made again when the panel is idle,
+    bool                 pendingPaletteSelectFolder = false;   // as DG moves the dragged row itself after the event
+    GS::UniString        pendingPaletteKey;
+    bool                 isEditingInline = false;
+    bool                 pendingInlineRename = false;
+    std::set<GS::UniString> collapsedPaletteFolders;   // the folders shown folded, by name (this session only)
+    bool IsPaletteFolderCollapsed (const GS::UniString& name) const { return collapsedPaletteFolders.count (name) > 0; }
+    void TogglePaletteFolder (short row);   // a click on a folder's triangle
+    GS::Array<short>     paletteSelectionAtHandle;   // the selection when the mouse came over a handle: dragging keeps only the row   // a folder made by its + is named when the panel is idle
+    size_t               inlineFolderNode = 0;
+    short                inlineReturnKey = 0;
+    short                inlineEnterKey = 0;
+    short                inlineEscapeKey = 0;
 
     // The widths the user dragged (#4399), kept in palette.json (PaletteState): the details column, and the list's
     // second and status columns, and My scripts' shortcut column (#4416) (the name takes what they leave); 0: the
     // automatic layout. Reset columns sets them to 0.
     short                savedDetailsWidth = 0;
+    short                savedFiltersWidth = 0;   // 0: DefaultFiltersWidth
+    short                savedPaletteSourceWidth = 0;     // PROTOTYPE (#4434): the Palette tab's columns as dragged; 0: by the list's width
+    short                savedPaletteCategoryWidth = 0;
+    short                shownPaletteNameWidth = 0;       // the widths shown last, for the header's drags
+    short                shownPaletteSourceWidth = 0;
+    short                shownPaletteCategoryWidth = 0;
     short                savedSecondWidth = 0;
     short                savedStatusWidth = 0;
     short                savedShortcutWidth = 0;
@@ -372,6 +426,27 @@ private:
     void NotifyPalette () const;
 
     Tab GetCurrentTab () const;
+
+    // PROTOTYPE (#4434): the Palette tab
+    std::vector<DG::Item*> GetStandardItems ();
+    void EnterPaletteTab ();
+    void LeavePaletteTab ();
+    void EnforcePaletteTab ();   // hides again what the other tabs' refreshes showed while the Palette tab is shown
+    void LayoutPaletteTab ();
+    std::vector<DG::Item*> GetPaletteHiddenItems ();
+    void StartPaletteInlineRename ();
+    void AddPaletteFolderAfter (short row);
+    std::vector<short> GetSelectedPaletteRows (bool* hasFolder, const GS::Array<short>* from = nullptr);
+    void EndPaletteInlineRename (bool apply);
+    void LoadPaletteArrangement ();
+    void SavePaletteArrangement ();
+    void PlaceLooseScriptsInDefaultFolder ();   // the scripts of the top level into the folder "Scripts"
+    void RefreshPaletteList (bool selectByKey, bool selectedIsFolder, const GS::UniString& selectedKey);
+    void RefreshPaletteButtons ();
+    const LocalScript* FindVisibleLocalScript (const GS::UniString& key) const;
+    bool HandlePaletteButton (const DG::ButtonClickEvent& ev);
+    void MovePaletteSelection (bool up);
+    void MovePaletteSelectionTo (Int32 folderNode);   // -1: the top level
     // Whether the script's newest version (or the given version) fits the running Archicad and Tapir; reason: why
     // not, empty when it fits.
     static bool FitsThisArchicad (const Script& script, GS::UniString& reason);
@@ -459,6 +534,7 @@ private:
     // The details column's width in the wide layout: the one the user dragged, kept inside what the window leaves, else
     // the automatic one.
     short GetDetailsWidth () const;
+    short GetFiltersWidth () const;
     // Writes the dragged widths to palette.json.
     void SaveWidths ();
     // Reset columns: the automatic widths of the list's columns and of the details again.
@@ -512,6 +588,13 @@ private:
     virtual void ButtonClicked (const DG::ButtonClickEvent& ev) override;
     virtual bool ListBoxSelectionChangeRequested (const DG::ListBoxMouseDownEvent& ev) override;
     virtual void ListBoxSelectionChanged (const DG::ListBoxSelectionEvent& ev) override;
+    // PROTOTYPE (#4434): a row of the Palette tab dragged by its handle
+    virtual void ListBoxItemDragged (const DG::ListBoxDragEvent& ev) override;
+    virtual void ListBoxMouseMoved (const DG::ListBoxMouseMoveEvent& ev, short* inArea) override;
+    virtual void ListBoxDoubleClicked (const DG::ListBoxDoubleClickEvent& ev) override;
+    virtual void PanelIdle (const DG::PanelIdleEvent& ev) override;
+    virtual void PanelHotkeyPressed (const DG::PanelHotKeyEvent& ev, bool* processed) override;
+    virtual void ItemFocusLost (const DG::ItemFocusEvent& ev) override;
     virtual void ListBoxContextMenuRequested (const DG::ListBoxContextMenuEvent& ev, bool* processed) override;
     virtual void ListBoxClicked (const DG::ListBoxClickEvent& ev) override;
     virtual void ListBoxMouseDown (const DG::ListBoxMouseDownEvent& ev, bool* processed) override;

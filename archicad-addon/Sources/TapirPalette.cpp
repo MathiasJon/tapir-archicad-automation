@@ -1148,10 +1148,22 @@ static IO::Location keepVisibleLocation;   // the selected script stays listed i
 
 static GS::UniString FoldHeadingText (const GS::UniString& text, bool folded, USize count)
 {
+    // Triangles as in a tree: pointing right when folded (with the number of scripts it hides), down when unfolded.
     if (folded) {
-        return GS::UniString ("+ ") + text + GS::UniString::Printf (" (%u)", (unsigned) count);
+        return GS::UniString ("\xE2\x96\xB8 ", CC_UTF8) + text + GS::UniString::Printf (" (%u)", (unsigned) count);
     }
-    return GS::UniString ("\xE2\x88\x92 ", CC_UTF8) + text;
+    return GS::UniString ("\xE2\x96\xBE ", CC_UTF8) + text;
+}
+
+// PROTOTYPE: the scripts sit to the right of their heading's name (the pop-up has no indent of its own on Windows).
+static const char* const ScriptIndent = "   ";               // under a section heading (light: the closed pop-up shows it too)
+static const char* const SubfolderScriptIndent = "       ";   // under a subfolder heading of custom-scripts (its heading has 4 spaces)
+
+// PROTOTYPE: the pop-up sizes its list on its longest item, so every label ends with no-break spaces (never trimmed)
+// to leave after the longest one about the room the check column and the indent leave before it.
+static GS::UniString DropdownTrailingPad ()
+{
+    return GS::UniString ("\xC2\xA0\xC2\xA0\xC2\xA0\xC2\xA0\xC2\xA0\xC2\xA0\xC2\xA0\xC2\xA0", CC_UTF8);
 }
 
 TapirPalette::VisibleItemList TapirPalette::BuildVisibleItems (bool forDropdown) const
@@ -1210,6 +1222,7 @@ TapirPalette::VisibleItemList TapirPalette::BuildVisibleItems (bool forDropdown)
             items.Push (VisibleItem (VisibleItem::Kind::Separator));
         }
     };
+    bool arranged = false;   // PROTOTYPE (#4434): the Script Manager's Palette tab arranged the list
     if (forDropdown) {
         // The dropdown: each section under its heading, a section without scripts left out. The selection is kept
         // by the script's path (palette.json), not by the item's number, so the headings move no saved choice.
@@ -1249,7 +1262,9 @@ TapirPalette::VisibleItemList TapirPalette::BuildVisibleItems (bool forDropdown)
                 currentFolderName = folder;
                 const bool folded = sectionFolded || (!folder.IsEmpty () && isFolded (folderKey));
                 if (!folded || keepsVisible (*popUpItemData)) {
-                    items.Push (VisibleItem (VisibleItem::Kind::Script, popUpItemData));
+                    VisibleItem scriptItem (VisibleItem::Kind::Script, popUpItemData);
+                    scriptItem.indent = folder.IsEmpty () ? ScriptIndent : SubfolderScriptIndent;
+                    items.Push (scriptItem);
                 }
             }
         };
@@ -1258,7 +1273,81 @@ TapirPalette::VisibleItemList TapirPalette::BuildVisibleItems (bool forDropdown)
             pushHeading (PaletteText (ID_PALETTE_STRINGS_FAVOURITES), favourites.GetSize ());
             for (const GS::Ref<PopUpItemData>& popUpItemData : favourites) {
                 if (!isFolded (currentSection) || keepsVisible (*popUpItemData)) {
-                    items.Push (VisibleItem (VisibleItem::Kind::Script, popUpItemData));
+                    VisibleItem scriptItem (VisibleItem::Kind::Script, popUpItemData);
+                    scriptItem.indent = ScriptIndent;
+                    items.Push (scriptItem);
+                }
+            }
+        }
+        // PROTOTYPE (#4434): the order of the Script Manager's Palette tab, below the favourites: its folders as
+        // foldable headings; its scripts of the top level and the scripts it does not name yet (installed or added
+        // since) in the folder "Scripts". It takes the place of the sections, the Marketplace one included.
+        if (!paletteState.Arrangement ().IsEmpty ()) {
+            arranged = true;
+            const ScriptList pool = getSectionScripts (GetAllScripts (), false);
+            std::vector<bool> placed (pool.GetSize (), false);
+            const auto findScript = [&] (const GS::UniString& key) -> Int32 {
+                for (UIndex index = 0; index < pool.GetSize (); ++index) {
+                    if (!placed[index] && GetFavouriteKey (*pool[index]) == key) {
+                        return static_cast<Int32> (index);
+                    }
+                }
+                return -1;
+            };
+            const GS::Array<GS::UniString>& arrangement = paletteState.Arrangement ();
+            const GS::UniString folderPrefix ("folder:");
+            const GS::UniString folderEnd ("/");
+            // The folders with their scripts, then the scripts of no folder (of the top level, or not named yet) at the
+            // end of the folder "Scripts", made at the end when there is none, as the Script Manager's Palette tab does
+            std::vector<std::pair<GS::UniString, ScriptList>> folders;
+            ScriptList loose;
+            for (UIndex i = 0; i < arrangement.GetSize (); ++i) {
+                const GS::UniString& entry = arrangement[i];
+                if (entry.BeginsWith (folderPrefix)) {
+                    folders.push_back ({ entry.GetSubstring (folderPrefix.GetLength (), entry.GetLength () - folderPrefix.GetLength ()), ScriptList () });
+                    for (++i; i < arrangement.GetSize () && arrangement[i] != folderEnd; ++i) {
+                        const Int32 index = findScript (arrangement[i]);
+                        if (index >= 0) {
+                            placed[index] = true;
+                            folders.back ().second.Push (pool[index]);
+                        }
+                    }
+                } else if (entry != folderEnd) {
+                    const Int32 index = findScript (entry);
+                    if (index >= 0) {
+                        placed[index] = true;
+                        loose.Push (pool[index]);
+                    }
+                }
+            }
+            for (UIndex index = 0; index < pool.GetSize (); ++index) {
+                if (!placed[index]) {
+                    loose.Push (pool[index]);
+                }
+            }
+            if (!loose.IsEmpty ()) {
+                const GS::UniString defaultName (DefaultScriptFolderName);
+                auto folder = std::find_if (folders.begin (), folders.end (), [&] (const auto& f) { return f.first == defaultName; });
+                if (folder == folders.end ()) {
+                    folders.push_back ({ defaultName, ScriptList () });
+                    folder = folders.end () - 1;
+                }
+                for (const GS::Ref<PopUpItemData>& script : loose) {
+                    folder->second.Push (script);
+                }
+            }
+            for (const auto& [name, folderScripts] : folders) {
+                if (folderScripts.IsEmpty ()) {
+                    continue;   // a folder whose scripts are all hidden or gone is left out, as a section is
+                }
+                pushHeading (name, folderScripts.GetSize ());
+                const bool folded = isFolded (name);
+                for (const GS::Ref<PopUpItemData>& popUpItemData : folderScripts) {
+                    if (!folded || keepsVisible (*popUpItemData)) {
+                        VisibleItem scriptItem (VisibleItem::Kind::Script, popUpItemData);
+                        scriptItem.indent = ScriptIndent;
+                        items.Push (scriptItem);
+                    }
                 }
             }
         }
@@ -1288,16 +1377,21 @@ TapirPalette::VisibleItemList TapirPalette::BuildVisibleItems (bool forDropdown)
             }
         }
         for (const std::pair<GS::UniString, ScriptList>& officeFolder : officeFolders) {
+            if (arranged) {
+                break;
+            }
             pushHeading (officeFolder.first, officeFolder.second.GetSize ());
             pushScripts (officeFolder.second);
         }
-        if (!added.IsEmpty () || !custom.IsEmpty () || !own.IsEmpty ()) {
+        if (arranged) {
+            // the sections are left out
+        } else if (!added.IsEmpty () || !custom.IsEmpty () || !own.IsEmpty ()) {
             pushHeading (PaletteText (ID_PALETTE_STRINGS_MY_SCRIPTS), added.GetSize () + custom.GetSize () + own.GetSize ());
             pushScripts (added);
             pushScripts (custom);
             pushScripts (own);
         }
-        if (!builtIn.IsEmpty ()) {
+        if (!builtIn.IsEmpty () && !arranged) {
             pushHeading (PaletteText (ID_PALETTE_STRINGS_TAPIR_SCRIPTS), builtIn.GetSize ());
             pushScripts (builtIn);
         }
@@ -1311,7 +1405,7 @@ TapirPalette::VisibleItemList TapirPalette::BuildVisibleItems (bool forDropdown)
     // The marketplace scripts last, after a separator and their "Marketplace" heading (#2408), so the items before
     // them keep the numbers older Tapir versions saved. The section is left out while it shows no script.
     const ScriptList marketplace = getSectionScripts (marketplaceScripts, false);
-    if (!marketplace.IsEmpty ()) {
+    if (!marketplace.IsEmpty () && !arranged) {
         if (!items.IsEmpty ()) {
             items.Push (VisibleItem (VisibleItem::Kind::Separator));
         }
@@ -1324,7 +1418,11 @@ TapirPalette::VisibleItemList TapirPalette::BuildVisibleItems (bool forDropdown)
         items.Push (marketplaceHeading);
         for (const GS::Ref<PopUpItemData>& popUpItemData : marketplace) {
             if (!marketplaceFolded || popUpItemData->fileLocation == keepVisibleLocation) {
-                items.Push (VisibleItem (VisibleItem::Kind::Script, popUpItemData));
+                VisibleItem scriptItem (VisibleItem::Kind::Script, popUpItemData);
+                if (forDropdown) {
+                    scriptItem.indent = ScriptIndent;
+                }
+                items.Push (scriptItem);
             }
         }
     }
@@ -1341,6 +1439,70 @@ TapirPalette::VisibleItemList TapirPalette::BuildVisibleItems (bool forDropdown)
         }
     }
     return items;
+}
+
+GS::Array<GS::UniString> TapirPalette::GetDefaultArrangement () const
+{
+    // The sections of the dropdown, in its order, each a folder: the office's folders, My scripts (a subfolder of the
+    // custom-scripts folder a folder of its own after it), Tapir scripts and Marketplace.
+    std::vector<std::pair<GS::UniString, ScriptList>> folders;
+    const auto addTo = [&] (const GS::UniString& folderName, const GS::Ref<PopUpItemData>& popUpItemData) {
+        auto folder = std::find_if (folders.begin (), folders.end (),
+            [&] (const std::pair<GS::UniString, ScriptList>& entry) { return entry.first == folderName; });
+        if (folder == folders.end ()) {
+            folders.emplace_back (folderName, ScriptList ());
+            folder = folders.end () - 1;
+        }
+        folder->second.Push (popUpItemData);
+    };
+    const GS::UniString myScripts = PaletteText (ID_PALETTE_STRINGS_MY_SCRIPTS);
+    const OfficePolicy::Policy& officePolicy = OfficePolicy::Current ();
+    // The office's folders first, as in the dropdown
+    for (const GS::Ref<PopUpItemData>& popUpItemData : listedScripts) {
+        const OfficePolicy::FolderSource* officeFolder = popUpItemData->repo == nullptr ? officePolicy.FindFolder (popUpItemData->fileLocation) : nullptr;
+        if (officeFolder != nullptr && !IsHiddenInDropdown (*popUpItemData)) {
+            addTo (officeFolder->name.IsEmpty () ? popUpItemData->sourceName : officeFolder->name, popUpItemData);
+        }
+    }
+    for (const ScriptList* list : { &addedScripts, &customScripts }) {
+        for (const GS::Ref<PopUpItemData>& popUpItemData : *list) {
+            if (!IsHiddenInDropdown (*popUpItemData) && popUpItemData->customFolderName.IsEmpty ()) {
+                addTo (myScripts, popUpItemData);
+            }
+        }
+    }
+    for (const GS::Ref<PopUpItemData>& popUpItemData : listedScripts) {
+        const bool isOffice = popUpItemData->repo == nullptr && officePolicy.FindFolder (popUpItemData->fileLocation) != nullptr;
+        const bool isBuiltIn = popUpItemData->repo != nullptr && IsBuiltInScriptsRepository (*popUpItemData->repo);
+        if (!IsHiddenInDropdown (*popUpItemData) && !isOffice && !isBuiltIn) {
+            addTo (myScripts, popUpItemData);
+        }
+    }
+    for (const GS::Ref<PopUpItemData>& popUpItemData : customScripts) {
+        if (!IsHiddenInDropdown (*popUpItemData) && !popUpItemData->customFolderName.IsEmpty ()) {
+            addTo (popUpItemData->customFolderName, popUpItemData);
+        }
+    }
+    for (const GS::Ref<PopUpItemData>& popUpItemData : listedScripts) {
+        if (!IsHiddenInDropdown (*popUpItemData) && popUpItemData->repo != nullptr && IsBuiltInScriptsRepository (*popUpItemData->repo)) {
+            addTo (PaletteText (ID_PALETTE_STRINGS_TAPIR_SCRIPTS), popUpItemData);
+        }
+    }
+    for (const GS::Ref<PopUpItemData>& popUpItemData : marketplaceScripts) {
+        if (!IsHiddenInDropdown (*popUpItemData)) {
+            addTo (MarketplaceText (ID_SCRIPT_MANAGER_STRINGS_PALETTE_SECTION), popUpItemData);
+        }
+    }
+
+    GS::Array<GS::UniString> arrangement;
+    for (const std::pair<GS::UniString, ScriptList>& folder : folders) {
+        arrangement.Push (GS::UniString ("folder:") + folder.first);
+        for (const GS::Ref<PopUpItemData>& popUpItemData : folder.second) {
+            arrangement.Push (GetFavouriteKey (*popUpItemData));
+        }
+        arrangement.Push (GS::UniString ("/"));
+    }
+    return arrangement;
 }
 
 const TapirPalette::VisibleItem* TapirPalette::GetVisibleItem (short item) const
@@ -1431,7 +1593,7 @@ void TapirPalette::RebuildScriptPopUp (const GS::Ref<PopUpItemData>& scriptToSel
                 break;
             case VisibleItem::Kind::Script:
                 scriptSelectionPopUp.AppendItem ();
-                scriptSelectionPopUp.SetItemText (scriptSelectionPopUp.GetItemCount (), GetDropdownLabel (*visibleItem.script));
+                scriptSelectionPopUp.SetItemText (scriptSelectionPopUp.GetItemCount (), visibleItem.indent + GetDropdownLabel (*visibleItem.script));
                 break;
             case VisibleItem::Kind::Reload:
                 scriptSelectionPopUp.AppendItem ();
@@ -1442,7 +1604,7 @@ void TapirPalette::RebuildScriptPopUp (const GS::Ref<PopUpItemData>& scriptToSel
             {
                 scriptSelectionPopUp.AppendItem ();
                 const UIndex headingItem = scriptSelectionPopUp.GetItemCount ();
-                scriptSelectionPopUp.SetItemText (headingItem, visibleItem.headingText.IsEmpty () ? MarketplaceText (ID_SCRIPT_MANAGER_STRINGS_PALETTE_SECTION) : visibleItem.headingText);
+                scriptSelectionPopUp.SetItemText (headingItem, (visibleItem.headingText.IsEmpty () ? MarketplaceText (ID_SCRIPT_MANAGER_STRINGS_PALETTE_SECTION) : visibleItem.headingText) + DropdownTrailingPad ());
                 scriptSelectionPopUp.SetItemTextStyle (headingItem, DG::Font::Bold);
                 if (visibleItem.sectionKey.IsEmpty ()) {
                     scriptSelectionPopUp.DisableItem (headingItem);
@@ -1493,11 +1655,11 @@ void TapirPalette::RefreshRunningMarks ()
         if (visibleItem.kind != VisibleItem::Kind::Script) {
             continue;
         }
-        GS::UniString label = GetDropdownLabel (*visibleItem.script);
+        GS::UniString label = visibleItem.indent + GetDropdownLabel (*visibleItem.script);
         if (IsScriptRunning (visibleItem.script->fileLocation)) {
             label += "  " + PaletteText (ID_PALETTE_STRINGS_RUNNING_SUFFIX);
         }
-        scriptSelectionPopUp.SetItemText (DG::PopUp::TopItem + i, label);
+        scriptSelectionPopUp.SetItemText (DG::PopUp::TopItem + i, label + DropdownTrailingPad ());
     }
 }
 
@@ -1744,6 +1906,7 @@ GS::Array<LocalScript> TapirPalette::GetLocalScripts () const
             }
             script.isHidden = popUpItemData->marketplaceHidden || paletteState.IsHidden (GetScriptPath (*popUpItemData));
             script.isFavourite = IsFavouriteScript (*popUpItemData);
+            script.arrangementKey = GetFavouriteKey (*popUpItemData);
             script.info = popUpItemData->info;
             scripts.Push (script);
         }
@@ -1786,6 +1949,11 @@ LocalScriptActions TapirPalette::GetLocalScriptActions ()
     };
     actions.paletteState = [this] () -> PaletteState& { return paletteState; };
     actions.savePaletteState = [this] () { paletteState.Save (); };
+    actions.defaultArrangement = [this] () { return GetDefaultArrangement (); };
+    actions.arrangementChanged = [this] () {
+        paletteState.Save ();
+        RebuildScriptPopUp (GetSelectedScript ());
+    };
     actions.scriptsFolder = [] () {
         const IO::Location folder = GetCustomScriptsFolder ();
         IO::fileSystem.CreateFolderTree (folder);

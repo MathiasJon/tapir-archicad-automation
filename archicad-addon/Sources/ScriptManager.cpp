@@ -130,10 +130,15 @@ static short GetAutoDetailsWidth (short clientWidth)
     return width < 290 ? static_cast<short> (290) : width > 460 ? static_cast<short> (460) : width;
 }
 
-// A dragged details width, kept between MinDetailsWidth and what leaves the list MinListWidth (the filters take 240).
-static short ClampDetailsWidth (short width, short clientWidth)
+// The filters' column of the wide layout, which the splitter on its right changes (PROTOTYPE): 200 at first.
+static constexpr short DefaultFiltersWidth = 200;
+static constexpr short MinFiltersWidth = 150;
+
+// A dragged details width, kept between MinDetailsWidth and what leaves the list MinListWidth (the filters take theirs
+// and 40).
+static short ClampDetailsWidth (short width, short clientWidth, short filtersWidth = DefaultFiltersWidth)
 {
-    const short most = static_cast<short> (clientWidth - 240 - MinListWidth);
+    const short most = static_cast<short> (clientWidth - filtersWidth - 40 - MinListWidth);
     if (width > most) {
         width = most;
     }
@@ -711,6 +716,20 @@ static GS::UniString JoinArchicadVersions (const Versions& versions)
     }
     return text;
 }
+
+// PROTOTYPE (#4434): the tab fields of the Palette tab's list
+static constexpr short PaletteDragTab = 1;   // the handle that drags the row
+static constexpr short PaletteFoldTab = 2;   // a folder's triangle: a click folds or unfolds it
+static constexpr short PaletteNameTab = 3;
+static constexpr short PaletteSourceTab = 4;
+static constexpr short PaletteCategoryTab = 5;
+static constexpr short PalettePlusTab = 6;   // a folder's +: a new folder after it
+static constexpr short PaletteTabCount = 6;
+static constexpr short PaletteDragWidth = 22;
+static constexpr short PaletteFoldWidth = 16;
+static constexpr short PaletteNameLeft = PaletteDragWidth + PaletteFoldWidth;
+static constexpr short PalettePlusWidth = 24;
+static constexpr short PaletteHeaderHeight = 20;
 
 // The colours of the details (#4426): a link in Archicad's link colour, a requirement this machine does not meet in a
 // warning colour, each readable in Archicad's dark mode too.
@@ -1748,6 +1767,22 @@ ScriptManager::ScriptManager ()
     , menuNameLabel (GetReference (), ID_SCRIPT_MANAGER_MENU_NAME_LABEL)
     , menuNameEdit (GetReference (), ID_SCRIPT_MANAGER_MENU_NAME_EDIT)
     , detailsSplitter (GetReference (), DG::Rect (0, 0, 6, 100), DG::Splitter::Vertical)   // LayoutItems places it
+    , filtersSplitter (GetReference (), DG::Rect (0, 0, 6, 100), DG::Splitter::Vertical)
+    // PROTOTYPE (#4434): the Palette tab's items, in the radio group of the two tabs; LayoutTabs and LayoutPaletteTab place them
+    , paletteTab (GetReference (), DG::Rect (0, 0, 140, 18), 1)
+    , paletteList (GetReference (), DG::Rect (0, 0, 200, 200), DG::ListBox::VScroll, DG::ListBox::PartialItems, DG::ListBox::Header, 20, DG::ListBox::Frame)
+    , paletteFolderLabel (GetReference (), DG::Rect (0, 0, 160, 18))
+    , paletteFolderEdit (GetReference (), DG::Rect (0, 0, 160, 22), 128)
+    , paletteNewFolderButton (GetReference (), DG::Rect (0, 0, 160, 24))
+    , paletteRenameButton (GetReference (), DG::Rect (0, 0, 160, 24))
+    , paletteDeleteFolderButton (GetReference (), DG::Rect (0, 0, 160, 24))
+    , paletteUpButton (GetReference (), DG::Rect (0, 0, 160, 24))
+    , paletteDownButton (GetReference (), DG::Rect (0, 0, 160, 24))
+    , paletteMoveLabel (GetReference (), DG::Rect (0, 0, 160, 18))
+    , paletteMovePopUp (GetReference (), DG::Rect (0, 0, 160, 22), 80, 3)
+    , paletteResetButton (GetReference (), DG::Rect (0, 0, 160, 24))
+    , paletteHintText (GetReference (), DG::Rect (0, 0, 400, 32))
+    , paletteInlineEdit (GetReference (), DG::Rect (0, 0, 160, 20), 128)
 {
     SetGrowType (DG::Dialog::HVGrow);
     SetMinClientSize (MinWidth, MinHeight);
@@ -1759,6 +1794,49 @@ ScriptManager::ScriptManager ()
 
     scriptsTab.Select ();
     fitsCheckBox.Check ();
+
+    // PROTOTYPE (#4434): the Palette tab's items, hidden until it is chosen. English only in this prototype.
+    {
+        DG::Item* const paletteItems[] = {
+            &paletteList, &paletteFolderLabel, &paletteFolderEdit, &paletteNewFolderButton, &paletteRenameButton,
+            &paletteDeleteFolderButton, &paletteUpButton, &paletteDownButton, &paletteMoveLabel, &paletteMovePopUp,
+            &paletteResetButton, &paletteHintText, &paletteInlineEdit
+        };
+        for (DG::Item* item : paletteItems) {
+            item->Hide ();
+        }
+        DG::ItemFontProperty* const fontItems[] = {
+            &paletteTab, &paletteList, &paletteFolderLabel, &paletteFolderEdit, &paletteNewFolderButton, &paletteRenameButton,
+            &paletteDeleteFolderButton, &paletteUpButton, &paletteDownButton, &paletteMoveLabel, &paletteMovePopUp,
+            &paletteResetButton, &paletteHintText, &paletteInlineEdit
+        };
+        for (DG::ItemFontProperty* item : fontItems) {
+            item->SetFontSize (DG::Font::Large);
+            item->SetFontStyle (DG::Font::Plain);
+        }
+        paletteTab.SetText ("Palette");
+        paletteFolderLabel.SetText ("Folder name:");
+        paletteNewFolderButton.SetText ("New folder");
+        paletteRenameButton.SetText ("Rename folder");
+        paletteDeleteFolderButton.SetText ("Delete folder");
+        paletteUpButton.SetText (GS::UniString ("\xE2\x86\x91 Move up", CC_UTF8));
+        paletteDownButton.SetText (GS::UniString ("\xE2\x86\x93 Move down", CC_UTF8));
+        paletteMoveLabel.SetText ("Move to:");
+        paletteResetButton.SetText ("Back to the sections");
+        paletteHintText.SetText ("Drag a row by its handle to arrange the palette's dropdown, below its favourites. A script dropped under a folder goes into it; a folder moves with its scripts. The + of a folder adds one after it; double-click a folder to rename it; its triangle folds or unfolds it. Hidden scripts are not listed. A script in no folder, added later or out of a deleted folder, goes into the folder \"Scripts\", made again when needed.");
+        EnableIdleEvent ();   // the list is made again after a drag
+        paletteList.SetTabFieldCount (PaletteTabCount);
+        paletteList.SetHeaderSynchronState (false);
+        paletteList.SetHeaderItemCount (PaletteTabCount);
+        paletteList.EnableMouseMoveEvent ();   // so the handle shows the drag cursor
+        paletteList.SetTabFieldProperties (PaletteDragTab, 0, 22, DG::ListBox::Center, DG::ListBox::NoTruncate, false);
+        paletteList.SetTabFieldProperties (PaletteFoldTab, 22, 38, DG::ListBox::Center, DG::ListBox::NoTruncate, false);
+        paletteList.SetTabFieldProperties (PaletteNameTab, 38, 120, DG::ListBox::Left, DG::ListBox::EndTruncate, false);
+        paletteList.SetTabFieldProperties (PaletteSourceTab, 120, 160, DG::ListBox::Left, DG::ListBox::EndTruncate, false);
+        paletteList.SetTabFieldProperties (PaletteCategoryTab, 160, 200, DG::ListBox::Left, DG::ListBox::EndTruncate, false);
+        paletteList.SetTabFieldProperties (PalettePlusTab, 200, 224, DG::ListBox::Center, DG::ListBox::NoTruncate, false);
+    }
+
     licenceLabelText = licenceLabel.GetText ();
     installLabelText = installButton.GetText ();
     keepLabelText = keepCheckBox.GetText ();
@@ -1798,6 +1876,9 @@ ScriptManager::ScriptManager ()
     if (localActions.paletteState != nullptr) {
         const PaletteState& state = localActions.paletteState ();
         savedDetailsWidth = state.ManagerDetailsWidth ();
+        savedFiltersWidth = state.ManagerFiltersWidth ();
+        savedPaletteSourceWidth = state.ManagerPaletteSourceWidth ();
+        savedPaletteCategoryWidth = state.ManagerPaletteCategoryWidth ();
         savedSecondWidth = state.ManagerSecondWidth ();
         savedStatusWidth = state.ManagerStatusWidth ();
         savedShortcutWidth = state.ManagerShortcutWidth ();
@@ -1854,6 +1935,18 @@ ScriptManager::ScriptManager ()
     categoryValue.Attach (*this);
     licenceValue.Attach (*this);
     detailsSplitter.Attach (*this);
+    filtersSplitter.Attach (*this);
+    // PROTOTYPE (#4434): the Palette tab
+    paletteTab.Attach (*this);
+    paletteList.Attach (*this);
+    paletteInlineEdit.Attach (*this);
+    paletteNewFolderButton.Attach (*this);
+    paletteRenameButton.Attach (*this);
+    paletteDeleteFolderButton.Attach (*this);
+    paletteUpButton.Attach (*this);
+    paletteDownButton.Attach (*this);
+    paletteMovePopUp.Attach (*this);
+    paletteResetButton.Attach (*this);
 
     // A script that was started from the bar, a shortcut or this window changes the result line shown here.
     ScriptRunResults::Instance ().SetChangedHandler ([this] () { ShowRunResult (); });
@@ -1867,6 +1960,16 @@ ScriptManager::ScriptManager ()
 ScriptManager::~ScriptManager ()
 {
     ScriptRunResults::Instance ().SetChangedHandler (nullptr);
+    paletteTab.Detach (*this);
+    paletteList.Detach (*this);
+    paletteInlineEdit.Detach (*this);
+    paletteNewFolderButton.Detach (*this);
+    paletteRenameButton.Detach (*this);
+    paletteDeleteFolderButton.Detach (*this);
+    paletteUpButton.Detach (*this);
+    paletteDownButton.Detach (*this);
+    paletteMovePopUp.Detach (*this);
+    paletteResetButton.Detach (*this);
     searchEdit.Detach (*this);
     searchBox.Detach (*this);
     availableTab.Detach (*this);
@@ -1907,6 +2010,7 @@ ScriptManager::~ScriptManager ()
     categoryValue.Detach (*this);
     licenceValue.Detach (*this);
     detailsSplitter.Detach (*this);
+    filtersSplitter.Detach (*this);
     EndEventProcessing ();
 }
 
@@ -2220,7 +2324,7 @@ void ScriptManager::NotifyPalette () const
 
 ScriptManager::Tab ScriptManager::GetCurrentTab () const
 {
-    return scriptsTab.IsSelected () ? Tab::Mine : Tab::Get;
+    return scriptsTab.IsSelected () || paletteTab.IsSelected () ? Tab::Mine : Tab::Get;   // the Palette tab shows the installed scripts' details
 }
 
 bool ScriptManager::FitsThisArchicad (const Script& script, GS::UniString& reason)
@@ -2517,13 +2621,14 @@ void ScriptManager::RefreshAll ()
     RefreshTabTexts ();
     RefreshFilterList ();
     RefreshScriptList ();
+    EnforcePaletteTab ();
 }
 
 void ScriptManager::RefreshTabTexts ()
 {
     // The office policy turns the marketplace off (#3040): there is no Marketplace tab, so the window shows Installed
     // (LayoutTabs hides both tabs). A policy read again with Reload scripts... brings them back.
-    if (OfficePolicy::Current ().marketplaceHidden && GetCurrentTab () != Tab::Mine) {
+    if (OfficePolicy::Current ().marketplaceHidden && GetCurrentTab () != Tab::Mine && !isOnPaletteTab) {
         scriptsTab.Select ();
         LayoutItems ();
     }
@@ -2566,6 +2671,7 @@ void ScriptManager::RefreshTabTexts ()
     undoButton.SetVisibility (tab == Tab::Mine && hasUndo);
     LayoutTabs ();
     ApplyNarrowVisibility ();
+    EnforcePaletteTab ();
 }
 
 // The filter list and its pop-up, in groups, each under its own All row in bold with its filters indented (#4429).
@@ -3201,6 +3307,7 @@ void ScriptManager::RefreshDetails ()
     }
     ApplyNarrowVisibility ();
     LayoutDetails ();
+    EnforcePaletteTab ();
 }
 
 void ScriptManager::ApplyNarrowVisibility ()
@@ -3970,6 +4077,10 @@ void ScriptManager::LocalScriptsChanged ()
     }
     LoadLocalScripts ();
     RefreshAll ();
+    if (isOnPaletteTab && !isSavingPalette) {   // PROTOTYPE (#4434): a script added, removed, shown or hidden
+        LoadPaletteArrangement ();
+        RefreshPaletteList (false, false, GS::EmptyUniString);
+    }
 }
 
 void ScriptManager::TapirUpdateStateChanged ()
@@ -3988,6 +4099,7 @@ void ScriptManager::TapirUpdateStateChanged ()
     } else {
         RefreshDetails ();
     }
+    EnforcePaletteTab ();
 }
 
 const LocalScript* ScriptManager::GetLocalScriptOfRow (short row) const
@@ -4006,6 +4118,22 @@ const LocalScript* ScriptManager::GetSelectedLocalScript () const
 {
     if (GetCurrentTab () != Tab::Mine) {
         return nullptr;
+    }
+    if (isOnPaletteTab) {   // PROTOTYPE (#4434): the script selected in the Palette tab's list
+        // Between a drag and the list made again, the rows do not match the nodes any more
+        const short row = paletteList.GetSelectedItem ();
+        if (pendingPaletteRefresh || paletteList.GetSelectedCount () != 1 || row < 1 || static_cast<size_t> (row) > paletteRows.size ()) {
+            return nullptr;
+        }
+        const PaletteRow& paletteRow = paletteRows[row - 1];
+        if (paletteRow.node >= paletteNodes.size ()) {
+            return nullptr;
+        }
+        const PaletteNode& node = paletteNodes[paletteRow.node];
+        if ((paletteRow.child < 0 && node.isFolder) || (paletteRow.child >= 0 && static_cast<size_t> (paletteRow.child) >= node.children.size ())) {
+            return nullptr;
+        }
+        return FindVisibleLocalScript (paletteRow.child < 0 ? node.key : node.children[paletteRow.child]);
     }
     return GetLocalScriptOfRow (scriptList.GetSelectedItem ());
 }
@@ -4491,6 +4619,7 @@ void ScriptManager::ShowRunResult ()
         reportButton.SetVisibility (GetSelectedScript () != nullptr);
     }
     ApplyNarrowVisibility ();
+    EnforcePaletteTab ();
 }
 
 // Run, Stop, Details, the fix button and the buttons of the Installed tab's details. True when the button was one of them.
@@ -5153,43 +5282,48 @@ void ScriptManager::LayoutItems ()
 
     // Not between BeginMoveResizeItems and EndMoveResizeItems: moves there are applied twice
     if (!isNarrow) {
-        PlaceItem (searchBox, 10, 10, 220, 22);
+        const short filtersWidth = GetFiltersWidth ();
+        const short listLeft = static_cast<short> (filtersWidth + 20);
+        PlaceItem (searchBox, 10, 10, listLeft, 22);
         PlaceItem (refreshButton, static_cast<short> (width - 110), 9, 100, 24);
         // On Marketplace the creators take the lower part of the filters' column.
         const short filtersHeight = static_cast<short> (height - 94);
         const short categoriesHeight = onMine ? filtersHeight : static_cast<short> ((filtersHeight - 8) * 62 / 100);
-        PlaceItem (categoryList, 10, 44, 200, categoriesHeight);
-        PlaceItem (creatorList, 10, static_cast<short> (44 + categoriesHeight + 8), 200, static_cast<short> (filtersHeight - categoriesHeight - 8));
+        PlaceItem (categoryList, 10, 44, filtersWidth, categoriesHeight);
+        PlaceItem (creatorList, 10, static_cast<short> (44 + categoriesHeight + 8), filtersWidth, static_cast<short> (filtersHeight - categoriesHeight - 8));
         const short detailsWidth = GetDetailsWidth ();
-        const short listWidth = static_cast<short> (width - 240 - detailsWidth);
+        const short listWidth = static_cast<short> (width - filtersWidth - 40 - detailsWidth);
         // On Get scripts Install / Update and Uninstall act on the list's selection, so they sit in a row under it (#4412).
         // PROTOTYPE (#4433): on Get scripts the list takes the row the Sort pop-up and Compatible scripts only had.
-        PlaceItem (scriptList, 220, 44, listWidth, static_cast<short> (height - 124));   // PROTOTYPE: the same on both tabs
+        PlaceItem (scriptList, listLeft, 44, listWidth, static_cast<short> (height - 124));   // PROTOTYPE: the same on both tabs
         const short uninstallWidth = 96;
         short batchInstallWidth = static_cast<short> (listWidth - uninstallWidth - 4 < 170 ? listWidth - uninstallWidth - 4 : 170);
         if (batchInstallWidth < 60) {
             batchInstallWidth = 60;
         }
-        PlaceItem (applyButton, static_cast<short> (220 + listWidth - batchInstallWidth), static_cast<short> (height - 74), batchInstallWidth, 24);
-        PlaceItem (discardButton, static_cast<short> (220 + listWidth - batchInstallWidth - 4 - uninstallWidth), static_cast<short> (height - 74), uninstallWidth, 24);
+        PlaceItem (applyButton, static_cast<short> (listLeft + listWidth - batchInstallWidth), static_cast<short> (height - 74), batchInstallWidth, 24);
+        PlaceItem (discardButton, static_cast<short> (listLeft + listWidth - batchInstallWidth - 4 - uninstallWidth), static_cast<short> (height - 74), uninstallWidth, 24);
         // In the gap between the list and the details, from the top of the details to their bottom row (#4399).
         PlaceItem (detailsSplitter, static_cast<short> (width - 18 - detailsWidth), 44, 6, static_cast<short> (height - 94));
         detailsSplitter.SetVisibility (true);
+        // In the gap between the filters and the list (PROTOTYPE), on every tab
+        PlaceItem (filtersSplitter, static_cast<short> (filtersWidth + 12), 44, 6, static_cast<short> (height - 94));
+        filtersSplitter.SetVisibility (true);
         // Above the list: Compatible scripts only and the order on Marketplace; Undo and Update all on Installed.
         short sortWidth = static_cast<short> (listWidth - 150 < 190 ? listWidth - 150 : 190);
         if (sortWidth < 90) {
             sortWidth = 90;
         }
-        PlaceItem (sortPopUp, static_cast<short> (220 + listWidth - sortWidth), 42, sortWidth, 22);
-        PlaceItem (fitsCheckBox, 220, 44, static_cast<short> (listWidth - sortWidth - 10 > 60 ? listWidth - sortWidth - 10 : 60), 18);
+        PlaceItem (sortPopUp, static_cast<short> (listLeft + listWidth - sortWidth), 42, sortWidth, 22);
+        PlaceItem (fitsCheckBox, listLeft, 44, static_cast<short> (listWidth - sortWidth - 10 > 60 ? listWidth - sortWidth - 10 : 60), 18);
         short undoTextWidth = static_cast<short> (listWidth - 130 - 84 - 10);
         if (undoTextWidth < 60) {
             undoTextWidth = 60;
         }
         // PROTOTYPE: under the list, on the row of Install and Uninstall of Get scripts
-        PlaceItem (undoText, 220, static_cast<short> (height - 71), undoTextWidth, 18);
-        PlaceItem (undoButton, static_cast<short> (220 + undoTextWidth + 4), static_cast<short> (height - 74), 80, 24);
-        PlaceItem (updateAllButton, static_cast<short> (220 + listWidth - 130), static_cast<short> (height - 74), 130, 24);
+        PlaceItem (undoText, listLeft, static_cast<short> (height - 71), undoTextWidth, 18);
+        PlaceItem (undoButton, static_cast<short> (listLeft + undoTextWidth + 4), static_cast<short> (height - 74), 80, 24);
+        PlaceItem (updateAllButton, static_cast<short> (listLeft + listWidth - 130), static_cast<short> (height - 74), 130, 24);
 
         // The details' bottom rows; LayoutDetails places the rows above them. The buttons are two to a row.
         const short x = static_cast<short> (width - 10 - detailsWidth);
@@ -5243,6 +5377,7 @@ void ScriptManager::LayoutItems ()
         categoryPopUp.SetVisibility (true);
         creatorList.SetVisibility (false);
         detailsSplitter.SetVisibility (false);   // the details are under the list
+        filtersSplitter.SetVisibility (false);
         sortPopUp.SetVisibility (false);
 
         // The bottom rows: how the last run ended or Compatible scripts only, Run or Install, and the window's buttons.
@@ -5325,6 +5460,10 @@ void ScriptManager::LayoutItems ()
     for (DG::Item* item : allItems) {
         item->Invalidate ();
     }
+    if (isOnPaletteTab) {   // PROTOTYPE (#4434)
+        LayoutPaletteTab ();
+        EnforcePaletteTab ();
+    }
 }
 
 // The two tabs side by side. Wide: after the search, then the catalogue's time on Marketplace (when there is room for
@@ -5333,7 +5472,8 @@ void ScriptManager::LayoutItems ()
 // their place.
 void ScriptManager::LayoutTabs ()
 {
-    DG::RadioButton* const tabs[] = { &scriptsTab, &availableTab };
+    // PROTOTYPE (#4434): a gradation from the scripts to get to how the palette offers them: Marketplace | Installed | Palette
+    DG::RadioButton* const tabs[] = { &availableTab, &scriptsTab, &paletteTab };
     const short width = GetClientWidth ();
     constexpr short margin = 8;
     const bool marketplaceOff = OfficePolicy::Current ().marketplaceHidden;
@@ -5344,16 +5484,17 @@ void ScriptManager::LayoutTabs ()
         if (isNarrow) {
             PlaceItem (catalogueTimeText, margin, 36, static_cast<short> (width - 2 * margin), 18);
         } else {
-            const short noteWidth = static_cast<short> (width - 120 - 240);
-            PlaceItem (catalogueTimeText, 240, 12, static_cast<short> (noteWidth > 1 ? noteWidth : 1), 18);
+            const short noteLeft = static_cast<short> (GetFiltersWidth () + 40);   // after the search, which the filters' width sets
+            const short noteWidth = static_cast<short> (width - 120 - noteLeft);
+            PlaceItem (catalogueTimeText, noteLeft, 12, static_cast<short> (noteWidth > 1 ? noteWidth : 1), 18);
         }
         catalogueTimeText.SetText (RSGetIndString (ID_OFFICE_POLICY_STRINGS, ID_OFFICE_POLICY_STRINGS_MARKETPLACE_HIDDEN, ACAPI_GetOwnResModule ()));
         catalogueTimeText.SetVisibility (true);
         catalogueTimeText.Invalidate ();
         return;
     }
-    const short tabWidth = static_cast<short> (isNarrow ? (width - 2 * margin) / 2 : 140);
-    short x = static_cast<short> (isNarrow ? margin : 240);
+    const short tabWidth = static_cast<short> (isNarrow ? (width - 2 * margin) / 3 : 120);
+    short x = static_cast<short> (isNarrow ? margin : GetFiltersWidth () + 40);   // after the search box
     for (DG::RadioButton* tab : tabs) {
         tab->SetPosition (x, static_cast<short> (isNarrow ? 36 : 12));
         tab->SetSize (tabWidth, 18);
@@ -5454,6 +5595,9 @@ void ScriptManager::LayoutDetails ()
 
 void ScriptManager::ButtonClicked (const DG::ButtonClickEvent& ev)
 {
+    if (HandlePaletteButton (ev)) {   // PROTOTYPE (#4434)
+        return;
+    }
     if (HandleLocalButton (ev)) {
         return;
     }
@@ -5535,6 +5679,12 @@ void ScriptManager::ButtonClicked (const DG::ButtonClickEvent& ev)
 
 void ScriptManager::ListBoxSelectionChanged (const DG::ListBoxSelectionEvent& ev)
 {
+    if (ev.GetSource () == &paletteList) {
+        if (!isFillingPalette) {
+            RefreshPaletteButtons ();
+        }
+        return;
+    }
     if (ev.GetSource () == &categoryList) {
         if (!isFillingCategories) {
             FilterListSelectionChanged ();
@@ -5565,6 +5715,14 @@ void ScriptManager::ListBoxSelectionChanged (const DG::ListBoxSelectionEvent& ev
 // The selection a click finds, before the click changes it: see ClickEye.
 bool ScriptManager::ListBoxSelectionChangeRequested (const DG::ListBoxMouseDownEvent& ev)
 {
+    // PROTOTYPE (#4434): the handle of a row of a multiple selection keeps the selection, so the rows are dragged together
+    if (ev.GetSource () == &paletteList && ev.GetTabFieldIndex () == PaletteDragTab && paletteList.GetSelectedCount () > 1 &&
+        !ev.IsShiftPressed () && !ev.IsCommandPressed ()) {
+        const GS::Array<short> selected = paletteList.GetSelectedItems ();
+        if (selected.Contains (ev.GetListItem ())) {
+            return false;
+        }
+    }
     if (ev.GetSource () == &scriptList) {
         selectionBeforeClick = scriptList.GetSelectedItems ();
         clickedRow = ev.GetListItem ();
@@ -5767,6 +5925,14 @@ void ScriptManager::ListBoxMouseDown (const DG::ListBoxMouseDownEvent& ev, bool*
 // scripts it shows or hides the script, or the selected scripts, in the Tapir palette (#4412).
 void ScriptManager::ListBoxClicked (const DG::ListBoxClickEvent& ev)
 {
+    if (ev.GetSource () == &paletteList) {   // PROTOTYPE (#4434): a folder's +
+        if (ev.GetTabFieldIndex () == PalettePlusTab) {
+            AddPaletteFolderAfter (ev.GetListItem ());
+        } else if (ev.GetTabFieldIndex () == PaletteFoldTab) {
+            TogglePaletteFolder (ev.GetListItem ());
+        }
+        return;
+    }
     if (ev.GetSource () != &scriptList) {
         return;
     }
@@ -5963,7 +6129,19 @@ void ScriptManager::ListBoxHeaderItemClicked (const DG::ListBoxHeaderItemClickEv
 short ScriptManager::GetDetailsWidth () const
 {
     const short clientWidth = GetClientWidth ();
-    return savedDetailsWidth > 0 ? ClampDetailsWidth (savedDetailsWidth, clientWidth) : GetAutoDetailsWidth (clientWidth);
+    return savedDetailsWidth > 0 ? ClampDetailsWidth (savedDetailsWidth, clientWidth, GetFiltersWidth ()) : GetAutoDetailsWidth (clientWidth);
+}
+
+// The filters' column: as dragged, between MinFiltersWidth and what leaves the list MinListWidth beside the details at
+// their least.
+short ScriptManager::GetFiltersWidth () const
+{
+    if (savedFiltersWidth <= 0) {
+        return DefaultFiltersWidth;
+    }
+    const short most = static_cast<short> (GetClientWidth () - 40 - MinListWidth - MinDetailsWidth - 20);
+    short width = savedFiltersWidth > most ? most : savedFiltersWidth;
+    return width < MinFiltersWidth ? MinFiltersWidth : width;
 }
 
 void ScriptManager::SaveWidths ()
@@ -5973,6 +6151,8 @@ void ScriptManager::SaveWidths ()
     }
     PaletteState& state = localActions.paletteState ();
     state.SetManagerDetailsWidth (savedDetailsWidth);
+    state.SetManagerFiltersWidth (savedFiltersWidth);
+    state.SetManagerPaletteColumnWidths (savedPaletteSourceWidth, savedPaletteCategoryWidth);
     state.SetManagerColumnWidths (savedSecondWidth, savedStatusWidth, savedShortcutWidth);
     localActions.savePaletteState ();
 }
@@ -5980,6 +6160,9 @@ void ScriptManager::SaveWidths ()
 void ScriptManager::ResetColumns ()
 {
     savedDetailsWidth = 0;
+    savedFiltersWidth = 0;
+    savedPaletteSourceWidth = 0;
+    savedPaletteCategoryWidth = 0;
     savedSecondWidth = 0;
     savedStatusWidth = 0;
     savedShortcutWidth = 0;
@@ -6002,6 +6185,39 @@ short ScriptManager::ListBoxHeaderItemResizeExited (const DG::ListBoxHeaderItemR
     // PROTOTYPE (#4433): one rule for every border. The border dragged is the column's right one: the column gets the
     // change and the next column shown gives it, so no other column moves; the last column's border takes it from the
     // name. The columns keep the widths they had, so nothing is made smaller in proportion afterwards.
+    if (ev.GetSource () == &paletteList) {
+        // PROTOTYPE (#4434): the border after the name moves between the name and the source, the one after the source
+        // between the source and the category; the + stays at the end
+        const short column = ev.GetHeaderItem ();
+        const short oldWidth = column == PaletteNameTab ? shownPaletteNameWidth : column == PaletteSourceTab ? shownPaletteSourceWidth : static_cast<short> (0);
+        if (oldWidth <= 0) {
+            LayoutPaletteTab ();   // the category's border: the columns as they were
+            return 0;
+        }
+        short newWidth = paletteList.GetHeaderItemSize (column);
+        if (newWidth == oldWidth) {
+            newWidth = static_cast<short> (oldWidth + ev.GetChange ());
+        }
+        short change = static_cast<short> (newWidth - oldWidth);
+        short source = shownPaletteSourceWidth;
+        short category = shownPaletteCategoryWidth;
+        if (column == PaletteNameTab) {
+            change = (std::min<short>) (change, static_cast<short> (source - MinColumnWidth));
+            change = (std::max<short>) (change, static_cast<short> (MinNameColumnWidth - shownPaletteNameWidth));
+            source = static_cast<short> (source - change);
+        } else {
+            change = (std::min<short>) (change, static_cast<short> (category - MinColumnWidth));
+            change = (std::max<short>) (change, static_cast<short> (MinColumnWidth - source));
+            source = static_cast<short> (source + change);
+            category = static_cast<short> (category - change);
+        }
+        savedPaletteSourceWidth = source;
+        savedPaletteCategoryWidth = category;
+        SaveWidths ();
+        LayoutPaletteTab ();
+        paletteList.Invalidate ();
+        return 0;
+    }
     if (ev.GetSource () != &scriptList) {
         return 0;
     }
@@ -6045,11 +6261,21 @@ short ScriptManager::ListBoxHeaderItemResizeExited (const DG::ListBoxHeaderItemR
 // The splitter between the list and the details was let go: the details take from there to the window's right margin.
 void ScriptManager::SplitterDragExited (const DG::SplitterDragEvent& ev)
 {
-    if (ev.GetSource () != &detailsSplitter || isNarrow) {
+    if (isNarrow) {
         return;
     }
     const short clientWidth = GetClientWidth ();
-    savedDetailsWidth = ClampDetailsWidth (static_cast<short> (clientWidth - 15 - ev.GetPosition ()), clientWidth);
+    if (ev.GetSource () == &filtersSplitter) {   // PROTOTYPE: the filters' column ends where the splitter was let go
+        savedFiltersWidth = static_cast<short> (ev.GetPosition () - 15);
+        savedFiltersWidth = GetFiltersWidth ();
+        SaveWidths ();
+        LayoutItems ();
+        return;
+    }
+    if (ev.GetSource () != &detailsSplitter) {
+        return;
+    }
+    savedDetailsWidth = ClampDetailsWidth (static_cast<short> (clientWidth - 15 - ev.GetPosition ()), clientWidth, GetFiltersWidth ());
     SaveWidths ();
     LayoutItems ();
 }
@@ -6057,6 +6283,12 @@ void ScriptManager::SplitterDragExited (const DG::SplitterDragEvent& ev)
 // A double-click on the splitter gives the details their automatic width again; the list's columns stay.
 void ScriptManager::SplitterDoubleClicked (const DG::SplitterDoubleClickEvent& ev)
 {
+    if (ev.GetSource () == &filtersSplitter && savedFiltersWidth != 0) {
+        savedFiltersWidth = 0;
+        SaveWidths ();
+        LayoutItems ();
+        return;
+    }
     if (ev.GetSource () != &detailsSplitter || savedDetailsWidth == 0) {
         return;
     }
@@ -6184,6 +6416,16 @@ void ScriptManager::CheckItemChanged (const DG::CheckItemChangeEvent& ev)
 
 void ScriptManager::RadioItemChanged (const DG::RadioItemChangeEvent&)
 {
+    // PROTOTYPE (#4434): the Palette tab
+    if (paletteTab.IsSelected ()) {
+        if (!isOnPaletteTab) {
+            EnterPaletteTab ();
+        }
+        return;
+    }
+    if (isOnPaletteTab) {
+        LeavePaletteTab ();
+    }
     shownFilters.clear ();   // each tab has its own filters
     LayoutItems ();
     RefreshAll ();
@@ -6191,6 +6433,26 @@ void ScriptManager::RadioItemChanged (const DG::RadioItemChangeEvent&)
 
 void ScriptManager::PopUpChanged (const DG::PopUpChangeEvent& ev)
 {
+    if (ev.GetSource () == &paletteMovePopUp) {   // PROTOTYPE (#4434)
+        if (!isFillingPalette) {
+            const short item = paletteMovePopUp.GetSelectedItem ();
+            // 1: Choose..., then the folders (no top level: a script out of every folder goes into the default one)
+            if (item >= 2) {
+                Int32 folderNode = -1;
+                Int32 folderNumber = 0;
+                for (size_t node = 0; node < paletteNodes.size (); ++node) {
+                    if (paletteNodes[node].isFolder && ++folderNumber == item - 1) {
+                        folderNode = static_cast<Int32> (node);
+                        break;
+                    }
+                }
+                if (folderNode >= 0) {
+                    MovePaletteSelectionTo (folderNode);
+                }
+            }
+        }
+        return;
+    }
     if (ev.GetSource () == &sortPopUp) {
         const short item = sortPopUp.GetSelectedItem ();
         // The header click selects the item too: only another order starts from A to Z again.
@@ -6402,4 +6664,999 @@ GSErrCode ScriptManager::RegisterPaletteControlCallBack ()
                     API_PalEnabled_InteriorElevation + API_PalEnabled_3D + API_PalEnabled_Detail +
                     API_PalEnabled_Worksheet + API_PalEnabled_Layout + API_PalEnabled_DocumentFrom3D,
                     GSGuid2APIGuid (paletteGuid));
+}
+
+
+// ---- PROTOTYPE (#4434): the Palette tab ------------------------------------------------------------------------------
+
+void BringDialogItemToFront (short dialId, short itemId);   // TapirPaletteResize.cpp
+
+static Gfx::Color PaletteFolderBandColor ()
+{
+#ifdef ServerMainVers_2900
+    if (DG::IsDarkMode ()) {
+        return Gfx::Color (72, 72, 72);
+    }
+#endif
+    return Gfx::Color (226, 226, 226);
+}
+
+
+std::vector<DG::Item*> ScriptManager::GetStandardItems ()
+{
+    // Every item of the two other tabs, but the tabs themselves and Close
+    return {
+        &searchBox, &catalogueTimeText, &refreshButton, &categoryList,
+        &categoryPopUp, &fitsCheckBox, &scriptList, &nameText, &bylineText, &summaryText, &changesLabel, &changesValue,
+        &archicadLabel, &archicadValue, &tapirLabel, &tapirValue, &licenceLabel, &licenceValue, &whatIsNewTitle, &changelogText,
+        &shareButton, &scriptsPageButton, &installButton, &removeButton, &updateButton,
+        &updateAllButton, &readmeBrowser, &resultText, &runButton, &stopButton, &outputButton, &fixButton, &addScriptButton,
+        &newScriptButton, &versionPopUp, &sortPopUp, &versionLabel, &copyButton, &keepCheckBox, &folderButton, &reportButton,
+        &undoText, &undoButton, &creatorList, &creatorPopUp, &followCheckBox, &applyButton, &discardButton, &categoryLabel,
+        &categoryValue, &versionStateText, &shortcutLabel, &shortcutPopUp, &menuNameLabel, &menuNameEdit, &detailsSplitter
+    };
+}
+
+// The other tabs' list, filters and list buttons; the details column stays, for the script selected in the Palette tab.
+std::vector<DG::Item*> ScriptManager::GetPaletteHiddenItems ()
+{
+    return {
+        &searchBox, &catalogueTimeText, &refreshButton, &categoryList, &categoryPopUp, &fitsCheckBox, &scriptList,
+        &addScriptButton, &newScriptButton, &sortPopUp, &creatorList, &creatorPopUp, &scriptsPageButton, &updateAllButton,
+        &undoText, &undoButton, &applyButton, &discardButton, &installButton, &followCheckBox
+    };
+}
+
+void ScriptManager::EnterPaletteTab ()
+{
+    isOnPaletteTab = true;
+    visibilityBeforePalette.clear ();
+    for (DG::Item* item : GetStandardItems ()) {
+        visibilityBeforePalette.emplace_back (item, item->IsVisible ());
+    }
+    for (DG::Item* item : GetPaletteHiddenItems ()) {
+        item->Hide ();
+    }
+    DG::Item* const paletteItems[] = {
+        &paletteList, &paletteFolderLabel, &paletteFolderEdit, &paletteNewFolderButton, &paletteRenameButton,
+        &paletteDeleteFolderButton, &paletteUpButton, &paletteDownButton, &paletteMoveLabel, &paletteMovePopUp,
+        &paletteResetButton, &paletteHintText
+    };
+    for (DG::Item* item : paletteItems) {
+        item->Show ();
+    }
+    LoadPaletteArrangement ();
+    LayoutPaletteTab ();
+    RefreshPaletteList (false, false, GS::EmptyUniString);
+}
+
+void ScriptManager::LeavePaletteTab ()
+{
+    EndPaletteInlineRename (false);
+    isOnPaletteTab = false;
+    DG::Item* const paletteItems[] = {
+        &paletteList, &paletteFolderLabel, &paletteFolderEdit, &paletteNewFolderButton, &paletteRenameButton,
+        &paletteDeleteFolderButton, &paletteUpButton, &paletteDownButton, &paletteMoveLabel, &paletteMovePopUp,
+        &paletteResetButton, &paletteHintText
+    };
+    for (DG::Item* item : paletteItems) {
+        item->Hide ();
+    }
+    for (const std::pair<DG::Item*, bool>& entry : visibilityBeforePalette) {
+        entry.first->SetVisibility (entry.second);
+    }
+    visibilityBeforePalette.clear ();
+}
+
+void ScriptManager::EnforcePaletteTab ()
+{
+    if (!isOnPaletteTab) {
+        return;
+    }
+    for (DG::Item* item : GetPaletteHiddenItems ()) {
+        if (item->IsVisible ()) {
+            item->Hide ();
+        }
+    }
+}
+
+// The list takes the rectangle of the other tabs' list (#4434 remark), the folder controls the details' column, the
+// note the filters' column. The handle in front of each row drags it, as in Archicad's Property Manager.
+void ScriptManager::LayoutPaletteTab ()
+{
+    const short height = GetClientHeight ();
+    const DG::Rect listRect = scriptList.GetRect ();
+    const short listTop = static_cast<short> (listRect.GetTop ());
+    const short listHeight = static_cast<short> (listRect.GetHeight ());
+    PlaceItem (paletteList, static_cast<short> (listRect.GetLeft ()), listTop, static_cast<short> (listRect.GetWidth ()), listHeight);
+    const short listWidth = static_cast<short> (listRect.GetWidth ());
+    // The columns of Archicad's Property Manager: the handle, a folder's triangle, the name, then what the script is,
+    // and the + of a folder at the end of its band, left of the scroll bar and the frame
+    const short plusLeft = static_cast<short> (listWidth - 22 - PalettePlusWidth);
+    // Source and Category as dragged (else 22% and 28% of what the three share), the name what they leave; made smaller
+    // together when they leave the name less than its least
+    const Int32 columnsWidth = plusLeft - PaletteNameLeft;
+    Int32 sourceWidth = savedPaletteSourceWidth > 0 ? savedPaletteSourceWidth : columnsWidth * 22 / 100;
+    Int32 categoryWidth = savedPaletteCategoryWidth > 0 ? savedPaletteCategoryWidth : columnsWidth * 28 / 100;
+    const Int32 mostForOthers = columnsWidth - MinNameColumnWidth;
+    if (sourceWidth + categoryWidth > mostForOthers && mostForOthers > 0) {
+        const Int32 others = sourceWidth + categoryWidth;
+        sourceWidth = sourceWidth * mostForOthers / others;
+        categoryWidth = categoryWidth * mostForOthers / others;
+    }
+    shownPaletteSourceWidth = static_cast<short> (sourceWidth);
+    shownPaletteCategoryWidth = static_cast<short> (categoryWidth);
+    shownPaletteNameWidth = static_cast<short> (columnsWidth - sourceWidth - categoryWidth);
+    const short sourceLeft = static_cast<short> (PaletteNameLeft + shownPaletteNameWidth);
+    const short categoryLeft = static_cast<short> (sourceLeft + shownPaletteSourceWidth);
+    const short tabBegins[PaletteTabCount + 1] = { 0, PaletteDragWidth, PaletteNameLeft, sourceLeft, categoryLeft, plusLeft,
+                                                   static_cast<short> (plusLeft + PalettePlusWidth) };
+    const char* const headerTexts[PaletteTabCount] = { "", "", "Name", "Source", "Category", "" };
+    for (short tab = 1; tab <= PaletteTabCount; ++tab) {
+        const bool centred = tab == PaletteDragTab || tab == PaletteFoldTab || tab == PalettePlusTab;
+        paletteList.SetTabFieldProperties (tab, tabBegins[tab - 1], tabBegins[tab], centred ? DG::ListBox::Center : DG::ListBox::Left,
+            centred ? DG::ListBox::NoTruncate : DG::ListBox::EndTruncate, false);
+        paletteList.SetHeaderItemText (tab, headerTexts[tab - 1]);
+        paletteList.SetHeaderItemSize (tab, static_cast<short> (tabBegins[tab] - tabBegins[tab - 1]));
+        // The borders after the name and after the source are dragged, each taken from the column on its right (DG moves
+        // a border only when a sizeable column follows); the category's is the +'s, which is not sizeable and stays
+        const bool sizeable = tab == PaletteNameTab || tab == PaletteSourceTab || tab == PaletteCategoryTab;
+        paletteList.SetHeaderItemSizeableFlag (tab, sizeable);
+        paletteList.SetHeaderItemMinSize (tab, tab == PaletteNameTab ? MinNameColumnWidth : sizeable ? MinColumnWidth : static_cast<short> (0));
+    }
+    short x = 0;
+    short w = 0;
+    short y = 0;
+    if (isNarrow) {
+        x = 8;
+        w = static_cast<short> (GetClientWidth () - 16);
+        y = static_cast<short> (listTop + listHeight + 8);
+    } else {
+        // The actions in the left column, where the other tabs have their filters (#4434 remark)
+        x = 10;
+        w = static_cast<short> (listRect.GetLeft () - 20);
+        y = listTop;
+    }
+    PlaceItem (paletteMoveLabel, x, y, w, 18);
+    y = static_cast<short> (y + 20);
+    PlaceItem (paletteMovePopUp, x, y, w, 22);
+    y = static_cast<short> (y + 32);
+    // A folder is added by its + in the list and renamed in its row: no name field nor buttons for them
+    paletteFolderLabel.Hide ();
+    paletteFolderEdit.Hide ();
+    paletteNewFolderButton.Hide ();
+    paletteRenameButton.Hide ();
+    if (isNarrow) {
+        const short half = static_cast<short> ((w - 4) / 2);
+        PlaceItem (paletteDeleteFolderButton, x, y, half, 24);
+        PlaceItem (paletteResetButton, static_cast<short> (x + half + 4), y, static_cast<short> (w - half - 4), 24);
+        PlaceItem (paletteHintText, x, static_cast<short> (height - 70), w, 30);
+    } else {
+        PlaceItem (paletteDeleteFolderButton, x, y, w, 24);
+        y = static_cast<short> (y + 28);
+        PlaceItem (paletteResetButton, x, y, w, 24);
+        y = static_cast<short> (y + 36);
+        PlaceItem (paletteHintText, x, y, w, 150);
+    }
+    // Moving is done by dragging; the two buttons stay hidden
+    paletteUpButton.Hide ();
+    paletteDownButton.Hide ();
+    DG::Item* const paletteItems[] = {
+        &paletteTab, &paletteList, &paletteFolderLabel, &paletteFolderEdit, &paletteNewFolderButton, &paletteRenameButton,
+        &paletteDeleteFolderButton, &paletteUpButton, &paletteDownButton, &paletteMoveLabel, &paletteMovePopUp,
+        &paletteResetButton, &paletteHintText
+    };
+    for (DG::Item* item : paletteItems) {
+        item->Invalidate ();
+    }
+}
+
+const LocalScript* ScriptManager::FindVisibleLocalScript (const GS::UniString& key) const
+{
+    for (const LocalScript& script : localScripts) {
+        if (!script.isHidden && script.arrangementKey == key) {
+            return &script;
+        }
+    }
+    return nullptr;
+}
+
+// palette.json's arrangement, else the palette's sections as folders; then every shown script it does not name, at the
+// end. The scripts it names that are hidden or gone stay in it, so a script shown again comes back where it was.
+void ScriptManager::LoadPaletteArrangement ()
+{
+    paletteNodes.clear ();
+    GS::Array<GS::UniString> arrangement;
+    if (localActions.paletteState != nullptr) {
+        arrangement = localActions.paletteState ().Arrangement ();
+    }
+    if (arrangement.IsEmpty () && localActions.defaultArrangement != nullptr) {
+        arrangement = localActions.defaultArrangement ();
+    }
+    std::vector<GS::UniString> named;
+    const auto isNamed = [&] (const GS::UniString& key) { return std::find (named.begin (), named.end (), key) != named.end (); };
+    const GS::UniString folderPrefix ("folder:");
+    const GS::UniString folderEnd ("/");
+    for (UIndex i = 0; i < arrangement.GetSize (); ++i) {
+        const GS::UniString& entry = arrangement[i];
+        if (entry.BeginsWith (folderPrefix)) {
+            PaletteNode folder;
+            folder.isFolder = true;
+            folder.key = entry.GetSubstring (folderPrefix.GetLength (), entry.GetLength () - folderPrefix.GetLength ());
+            for (++i; i < arrangement.GetSize () && arrangement[i] != folderEnd; ++i) {
+                if (!isNamed (arrangement[i])) {
+                    named.push_back (arrangement[i]);
+                    folder.children.push_back (arrangement[i]);
+                }
+            }
+            paletteNodes.push_back (folder);
+        } else if (entry != folderEnd && !entry.IsEmpty () && !isNamed (entry)) {
+            named.push_back (entry);
+            PaletteNode script;
+            script.key = entry;
+            paletteNodes.push_back (script);
+        }
+    }
+    for (const LocalScript& script : localScripts) {
+        if (!script.isHidden && !script.arrangementKey.IsEmpty () && !isNamed (script.arrangementKey)) {
+            named.push_back (script.arrangementKey);
+            PaletteNode node;
+            node.key = script.arrangementKey;
+            paletteNodes.push_back (node);
+        }
+    }
+    PlaceLooseScriptsInDefaultFolder ();
+}
+
+// PROTOTYPE (#4434 remark): no script stays out of a folder. The scripts of the top level (installed or added since,
+// out of a deleted folder, dropped above the first folder) go to the end of the folder named "Scripts", made at the
+// end when a shown script needs it. Deleted, it comes back when needed; renamed, it is an ordinary folder and the
+// next script out of every folder makes a new "Scripts".
+void ScriptManager::PlaceLooseScriptsInDefaultFolder ()
+{
+    std::vector<PaletteNode> nodes;
+    std::vector<GS::UniString> loose;
+    bool needed = false;
+    for (const PaletteNode& node : paletteNodes) {
+        if (node.isFolder) {
+            nodes.push_back (node);
+        } else {
+            loose.push_back (node.key);
+            needed = needed || FindVisibleLocalScript (node.key) != nullptr;
+        }
+    }
+    if (loose.empty ()) {
+        return;
+    }
+    const GS::UniString defaultName (TapirPalette::DefaultScriptFolderName);
+    auto folder = std::find_if (nodes.begin (), nodes.end (), [&] (const PaletteNode& node) { return node.key == defaultName; });
+    if (folder == nodes.end ()) {
+        if (!needed) {
+            return;   // only hidden scripts: they wait at the top level, where nothing shows them
+        }
+        PaletteNode created;
+        created.isFolder = true;
+        created.key = defaultName;
+        nodes.push_back (created);
+        folder = nodes.end () - 1;
+    }
+    for (const GS::UniString& key : loose) {
+        folder->children.push_back (key);
+    }
+    paletteNodes = nodes;
+}
+
+void ScriptManager::SavePaletteArrangement ()
+{
+    if (localActions.paletteState == nullptr) {
+        return;
+    }
+    PlaceLooseScriptsInDefaultFolder ();
+    GS::Array<GS::UniString> arrangement;
+    for (const PaletteNode& node : paletteNodes) {
+        if (node.isFolder) {
+            arrangement.Push (GS::UniString ("folder:") + node.key);
+            for (const GS::UniString& child : node.children) {
+                arrangement.Push (child);
+            }
+            arrangement.Push (GS::UniString ("/"));
+        } else {
+            arrangement.Push (node.key);
+        }
+    }
+    localActions.paletteState ().SetArrangement (arrangement);
+    if (localActions.arrangementChanged != nullptr) {
+        // Saves palette.json and builds the dropdown again, which calls LocalScriptsChanged: the tab's nodes are not
+        // read again there, the caller lists them.
+        isSavingPalette = true;
+        localActions.arrangementChanged ();
+        isSavingPalette = false;
+    }
+}
+
+// The name the palette's dropdown shows: a marketplace script's name, else its file name without the extension.
+static GS::UniString PaletteRowName (const LocalScript& script)
+{
+    if (script.kind == LocalScriptKind::Marketplace) {
+        return script.name;
+    }
+    GS::UniString text = script.fileName;
+    const UIndex dot = text.FindLast ('.');
+    if (dot != MaxUIndex && dot > 0) {
+        text = text.GetPrefix (dot);
+    }
+    return text;
+}
+
+void ScriptManager::RefreshPaletteList (bool selectByKey, bool selectedIsFolder, const GS::UniString& selectedKey)
+{
+    bool wantFolder = selectedIsFolder;
+    GS::UniString wantKey = selectedKey;
+    if (!selectByKey) {
+        const short row = paletteList.GetSelectedItem ();
+        // The rows may be of nodes read before: only a row that still fits them names the selection.
+        if (row >= 1 && static_cast<size_t> (row) <= paletteRows.size () && paletteRows[row - 1].node < paletteNodes.size ()) {
+            const PaletteRow& selected = paletteRows[row - 1];
+            const PaletteNode& node = paletteNodes[selected.node];
+            if (selected.child < 0 || static_cast<size_t> (selected.child) < node.children.size ()) {
+                wantFolder = selected.child < 0 && node.isFolder;
+                wantKey = selected.child < 0 ? node.key : node.children[selected.child];
+            }
+        }
+    }
+
+    if (isEditingInline) {
+        EndPaletteInlineRename (false);
+    }
+    isFillingPalette = true;
+    paletteList.DisableDraw ();
+    paletteList.DeleteItem (DG::ListBox::AllItems);
+    paletteRows.clear ();
+    short rowToSelect = 0;
+    const auto appendRow = [&] (const GS::UniString& text, bool bold, size_t node, Int32 child, bool isFolder, const GS::UniString& key,
+                                const LocalScript* script) {
+        paletteList.AppendItem ();
+        const short row = paletteList.GetItemCount ();
+        paletteList.SetTabItemIcon (row, PaletteDragTab, DG::Icon (SysResModule, DG::ListBox::DragIcon));
+        paletteList.SetTabItemText (row, PaletteNameTab, text);
+        if (script != nullptr) {
+            paletteList.SetTabItemText (row, PaletteSourceTab, script->source);
+            const GS::UniString& category = script->info.category;
+            const short order = category.IsEmpty () ? CategoryCount : CategoryOrder (category);
+            paletteList.SetTabItemText (row, PaletteCategoryTab,
+                order < CategoryCount ? ManagerText (ID_SCRIPT_MANAGER_STRINGS_ALL_CATEGORIES + 1 + order) : category);
+        }
+        if (bold) {
+            // A folder: a grey band with its + at the end, as the groups of Archicad's Property Manager
+            paletteList.SetItemFontStyle (row, DG::Font::Bold);
+            paletteList.SetTabItemText (row, PalettePlusTab, "+");
+            for (short tab = PaletteDragTab; tab <= PalettePlusTab; ++tab) {
+                paletteList.SetTabItemBackgroundColor (row, tab, PaletteFolderBandColor ());
+            }
+        }
+        paletteRows.push_back ({ node, child });
+        if (!wantKey.IsEmpty () && isFolder == wantFolder && key == wantKey) {
+            rowToSelect = row;
+        }
+    };
+    const GS::UniString star (" \xE2\x98\x85", CC_UTF8);
+    for (size_t node = 0; node < paletteNodes.size (); ++node) {
+        const PaletteNode& paletteNode = paletteNodes[node];
+        if (paletteNode.isFolder) {
+            // Its triangle in a column of its own, pointing right when folded, with the number of scripts it hides
+            const bool folded = collapsedPaletteFolders.find (paletteNode.key) != collapsedPaletteFolders.end ();
+            USize shown = 0;
+            for (const GS::UniString& child : paletteNode.children) {
+                shown += FindVisibleLocalScript (child) != nullptr ? 1 : 0;
+            }
+            appendRow (folded ? paletteNode.key + GS::UniString::Printf (" (%u)", (unsigned) shown) : paletteNode.key,
+                true, node, -1, true, paletteNode.key, nullptr);
+            paletteList.SetTabItemText (paletteList.GetItemCount (), PaletteFoldTab,
+                GS::UniString (folded ? "\xE2\x96\xB8" : "\xE2\x96\xBE", CC_UTF8));
+            if (folded) {
+                continue;
+            }
+            for (size_t child = 0; child < paletteNode.children.size (); ++child) {
+                const LocalScript* script = FindVisibleLocalScript (paletteNode.children[child]);
+                if (script != nullptr) {
+                    // Under the folder's name, past its triangle
+                    appendRow (PaletteRowName (*script) + (script->isFavourite ? star : GS::UniString ()),
+                        false, node, static_cast<Int32> (child), false, paletteNode.children[child], script);
+                }
+            }
+        } else {
+            const LocalScript* script = FindVisibleLocalScript (paletteNode.key);
+            if (script != nullptr) {
+                appendRow (PaletteRowName (*script) + (script->isFavourite ? star : GS::UniString ()), false, node, -1, false, paletteNode.key, script);
+            }
+        }
+    }
+    if (rowToSelect > 0) {
+        paletteList.SelectItem (rowToSelect);
+    }
+    paletteList.EnableDraw ();
+    paletteList.Invalidate ();
+    isFillingPalette = false;
+    RefreshPaletteButtons ();
+}
+
+void ScriptManager::RefreshPaletteButtons ()
+{
+    if (pendingPaletteRefresh) {   // the rows do not match the nodes until the list is made again
+        return;
+    }
+    const short row = paletteList.GetSelectedItem ();
+    bool selectionHasFolder = false;
+    const size_t selectedCount = GetSelectedPaletteRows (&selectionHasFolder).size ();
+    const bool hasRow = selectedCount >= 1 && row >= 1 && static_cast<size_t> (row) <= paletteRows.size ();
+    const bool isFolder = selectedCount == 1 && hasRow && paletteRows[row - 1].child < 0 && paletteNodes[paletteRows[row - 1].node].isFolder;
+    const bool isScript = hasRow && !selectionHasFolder;   // one or several scripts
+    paletteUpButton.SetStatus (hasRow);
+    paletteDownButton.SetStatus (hasRow);
+    paletteRenameButton.SetStatus (isFolder);
+    paletteDeleteFolderButton.SetStatus (isFolder);
+    if (isFolder) {
+        paletteFolderEdit.SetText (paletteNodes[paletteRows[row - 1].node].key);
+    }
+
+    isFillingPalette = true;
+    while (paletteMovePopUp.GetItemCount () > 0) {
+        paletteMovePopUp.DeleteItem (DG::PopUp::BottomItem);
+    }
+    paletteMovePopUp.AppendItem ();
+    paletteMovePopUp.SetItemText (1, isScript ? GS::UniString ("Choose a folder...") : GS::UniString ("Select a script first"));
+    for (const PaletteNode& node : paletteNodes) {
+        if (node.isFolder) {
+            paletteMovePopUp.AppendItem ();
+            paletteMovePopUp.SetItemText (paletteMovePopUp.GetItemCount (), node.key);
+        }
+    }
+    paletteMovePopUp.SelectItem (1);
+    paletteMovePopUp.SetStatus (isScript);
+    isFillingPalette = false;
+    if (isOnPaletteTab) {
+        RefreshDetails ();   // the selected script's details, on the right, as on Installed
+    }
+}
+
+// Up and down among the rows the list shows. A script goes into the folder it meets (at its end going up, at its start
+// going down) and out of its folder past the folder's first or last script; a folder moves past the item next to it.
+void ScriptManager::MovePaletteSelection (bool up)
+{
+    const short row = paletteList.GetSelectedItem ();
+    if (row < 1 || static_cast<size_t> (row) > paletteRows.size ()) {
+        return;
+    }
+    const PaletteRow selected = paletteRows[row - 1];
+    const bool isFolder = selected.child < 0 && paletteNodes[selected.node].isFolder;
+    const GS::UniString key = selected.child < 0 ? paletteNodes[selected.node].key : paletteNodes[selected.node].children[selected.child];
+    const auto isShownNode = [&] (size_t node) { return paletteNodes[node].isFolder || FindVisibleLocalScript (paletteNodes[node].key) != nullptr; };
+
+    if (selected.child >= 0) {
+        std::vector<GS::UniString>& children = paletteNodes[selected.node].children;
+        Int32 neighbour = -1;
+        if (up) {
+            for (Int32 j = selected.child - 1; j >= 0; --j) {
+                if (FindVisibleLocalScript (children[j]) != nullptr) {
+                    neighbour = j;
+                    break;
+                }
+            }
+        } else {
+            for (Int32 j = selected.child + 1; j < static_cast<Int32> (children.size ()); ++j) {
+                if (FindVisibleLocalScript (children[j]) != nullptr) {
+                    neighbour = j;
+                    break;
+                }
+            }
+        }
+        if (neighbour >= 0) {
+            children.erase (children.begin () + selected.child);
+            children.insert (children.begin () + neighbour, key);
+        } else {
+            // Out of the folder, just above or below it
+            children.erase (children.begin () + selected.child);
+            PaletteNode script;
+            script.key = key;
+            paletteNodes.insert (paletteNodes.begin () + (up ? selected.node : selected.node + 1), script);
+        }
+    } else {
+        Int32 neighbour = -1;
+        if (up) {
+            for (Int32 m = static_cast<Int32> (selected.node) - 1; m >= 0; --m) {
+                if (isShownNode (m)) {
+                    neighbour = m;
+                    break;
+                }
+            }
+        } else {
+            for (Int32 m = static_cast<Int32> (selected.node) + 1; m < static_cast<Int32> (paletteNodes.size ()); ++m) {
+                if (isShownNode (m)) {
+                    neighbour = m;
+                    break;
+                }
+            }
+        }
+        if (neighbour < 0) {
+            return;
+        }
+        if (!isFolder && paletteNodes[neighbour].isFolder) {
+            // Into the folder it meets
+            std::vector<GS::UniString>& children = paletteNodes[neighbour].children;
+            if (up) {
+                children.push_back (key);
+            } else {
+                children.insert (children.begin (), key);
+            }
+            paletteNodes.erase (paletteNodes.begin () + selected.node);
+        } else {
+            const PaletteNode node = paletteNodes[selected.node];
+            paletteNodes.erase (paletteNodes.begin () + selected.node);
+            paletteNodes.insert (paletteNodes.begin () + neighbour, node);
+        }
+    }
+    SavePaletteArrangement ();
+    RefreshPaletteList (true, isFolder, key);
+}
+
+// The selected rows, from the first; hasFolder says whether one of them is a folder.
+std::vector<short> ScriptManager::GetSelectedPaletteRows (bool* hasFolder, const GS::Array<short>* from)
+{
+    std::vector<short> rows;
+    *hasFolder = false;
+    for (short row : from != nullptr ? *from : paletteList.GetSelectedItems ()) {
+        if (row < 1 || static_cast<size_t> (row) > paletteRows.size ()) {
+            continue;
+        }
+        const PaletteRow& paletteRow = paletteRows[row - 1];
+        if (paletteRow.node >= paletteNodes.size ()) {
+            continue;
+        }
+        if (paletteRow.child < 0 && paletteNodes[paletteRow.node].isFolder) {
+            *hasFolder = true;
+        }
+        rows.push_back (row);
+    }
+    std::sort (rows.begin (), rows.end ());
+    return rows;
+}
+
+// Move to: every selected script into the folder (at its end), or to the end of the top level; not with a folder selected.
+void ScriptManager::MovePaletteSelectionTo (Int32 folderNode)
+{
+    bool hasFolder = false;
+    const std::vector<short> selectedRows = GetSelectedPaletteRows (&hasFolder);
+    if (selectedRows.empty () || hasFolder) {
+        return;
+    }
+    const GS::UniString targetKey = folderNode >= 0 ? paletteNodes[folderNode].key : GS::UniString ();
+    std::vector<GS::UniString> keys;
+    for (short row : selectedRows) {
+        const PaletteRow& paletteRow = paletteRows[row - 1];
+        keys.push_back (paletteRow.child < 0 ? paletteNodes[paletteRow.node].key : paletteNodes[paletteRow.node].children[paletteRow.child]);
+    }
+    const auto isMoved = [&] (const GS::UniString& key) { return std::find (keys.begin (), keys.end (), key) != keys.end (); };
+    std::vector<PaletteNode> nodes;
+    for (PaletteNode& node : paletteNodes) {
+        if (node.isFolder) {
+            node.children.erase (std::remove_if (node.children.begin (), node.children.end (), isMoved), node.children.end ());
+            nodes.push_back (node);
+        } else if (!isMoved (node.key)) {
+            nodes.push_back (node);
+        }
+    }
+    bool placed = false;
+    if (folderNode >= 0) {
+        for (PaletteNode& node : nodes) {
+            if (node.isFolder && node.key == targetKey) {
+                node.children.insert (node.children.end (), keys.begin (), keys.end ());
+                placed = true;
+                break;
+            }
+        }
+    }
+    if (!placed) {
+        for (const GS::UniString& key : keys) {
+            PaletteNode script;
+            script.key = key;
+            nodes.push_back (script);
+        }
+    }
+    paletteNodes = nodes;
+    SavePaletteArrangement ();
+    RefreshPaletteList (true, false, keys.front ());
+}
+
+bool ScriptManager::HandlePaletteButton (const DG::ButtonClickEvent& ev)
+{
+    if (pendingPaletteRefresh && isOnPaletteTab) {
+        pendingPaletteRefresh = false;
+        RefreshPaletteList (!pendingPaletteKey.IsEmpty (), pendingPaletteSelectFolder, pendingPaletteKey);
+    }
+    const short row = paletteList.GetSelectedItem ();
+    const bool hasRow = row >= 1 && static_cast<size_t> (row) <= paletteRows.size ();
+    const bool isFolder = hasRow && paletteRows[row - 1].child < 0 && paletteNodes[paletteRows[row - 1].node].isFolder;
+    GS::UniString name = paletteFolderEdit.GetText ();
+    name.Trim ();
+
+    if (ev.GetSource () == &paletteUpButton || ev.GetSource () == &paletteDownButton) {
+        MovePaletteSelection (ev.GetSource () == &paletteUpButton);
+        return true;
+    }
+    if (ev.GetSource () == &paletteNewFolderButton) {
+        PaletteNode folder;
+        folder.isFolder = true;
+        folder.key = name.IsEmpty () ? GS::UniString ("New folder") : name;
+        // After the item the selection is in, else at the top
+        const size_t at = hasRow ? paletteRows[row - 1].node + 1 : 0;
+        paletteNodes.insert (paletteNodes.begin () + at, folder);
+        SavePaletteArrangement ();
+        RefreshPaletteList (true, true, folder.key);
+        return true;
+    }
+    if (ev.GetSource () == &paletteRenameButton) {
+        if (isFolder && !name.IsEmpty ()) {
+            paletteNodes[paletteRows[row - 1].node].key = name;
+            SavePaletteArrangement ();
+            RefreshPaletteList (true, true, name);
+        }
+        return true;
+    }
+    if (ev.GetSource () == &paletteDeleteFolderButton) {
+        if (isFolder) {
+            // Its scripts go back to the top level, where the folder was
+            const size_t at = paletteRows[row - 1].node;
+            const std::vector<GS::UniString> children = paletteNodes[at].children;
+            paletteNodes.erase (paletteNodes.begin () + at);
+            for (size_t i = 0; i < children.size (); ++i) {
+                PaletteNode script;
+                script.key = children[i];
+                paletteNodes.insert (paletteNodes.begin () + at + i, script);
+            }
+            SavePaletteArrangement ();
+            RefreshPaletteList (true, false, children.empty () ? GS::UniString () : children.front ());
+        }
+        return true;
+    }
+    if (ev.GetSource () == &paletteResetButton) {
+        if (localActions.paletteState != nullptr) {
+            localActions.paletteState ().SetArrangement (GS::Array<GS::UniString> ());
+            if (localActions.arrangementChanged != nullptr) {
+                isSavingPalette = true;
+                localActions.arrangementChanged ();
+                isSavingPalette = false;
+            }
+        }
+        LoadPaletteArrangement ();
+        RefreshPaletteList (false, false, GS::EmptyUniString);
+        return true;
+    }
+    return false;
+}
+
+// The list moved the row itself (its handle, as in the Property Manager); the arrangement follows. A script belongs to
+// the folder whose heading is above it (before the first heading: the top level). A folder takes its scripts along: it
+// goes before the item it was dropped on, or after the folder whose script it was dropped among. Hidden scripts stay in
+// their folder.
+void ScriptManager::ListBoxMouseMoved (const DG::ListBoxMouseMoveEvent& ev, short* inArea)
+{
+    // Over the handle the list shows the drag cursor, and dragging there moves the row
+    if (ev.GetSource () == &paletteList && ev.GetTabFieldIndex () == PaletteDragTab) {
+        *inArea = DG::ListBox::DragArea;
+        if (!pendingPaletteRefresh) {
+            paletteSelectionAtHandle = paletteList.GetSelectedItems ();   // a drag keeps only the dragged row selected
+        }
+    }
+}
+
+void ScriptManager::ListBoxItemDragged (const DG::ListBoxDragEvent& ev)
+{
+    if (ev.GetSource () != &paletteList) {
+        return;
+    }
+    const short previous = ev.GetPreviousIndex ();
+    const short next = ev.GetNewIndex ();
+    if (previous < 1 || next < 1 || static_cast<size_t> (previous) > paletteRows.size () || static_cast<size_t> (next) > paletteRows.size () || previous == next) {
+        pendingPaletteRefresh = true;
+        pendingPaletteSelectFolder = false;
+        pendingPaletteKey = GS::EmptyUniString;
+        return;
+    }
+    std::vector<PaletteRow> rows = paletteRows;
+    const PaletteRow moved = rows[previous - 1];
+    rows.erase (rows.begin () + (previous - 1));
+    rows.insert (rows.begin () + (next - 1), moved);
+
+    // Several rows selected, the dragged one among them: nothing moves when a folder is among them; else the selected
+    // scripts move together, side by side in their order, where the dragged one was dropped.
+    bool selectionHasFolder = false;
+    // The selection before the drag (DG keeps only the dragged row selected), when the dragged row was in it
+    const bool useHandleSelection = paletteSelectionAtHandle.GetSize () > 1 && paletteSelectionAtHandle.Contains (previous);
+    const std::vector<short> selectedRows = GetSelectedPaletteRows (&selectionHasFolder, useHandleSelection ? &paletteSelectionAtHandle : nullptr);
+    paletteSelectionAtHandle.Clear ();
+    if (selectedRows.size () > 1 && std::find (selectedRows.begin (), selectedRows.end (), previous) != selectedRows.end ()) {
+        if (selectionHasFolder) {
+            pendingPaletteRefresh = true;   // DG has moved the row: put it back
+            pendingPaletteSelectFolder = false;
+            pendingPaletteKey = GS::EmptyUniString;
+            return;
+        }
+        // The rows in their old indices, DG's order, then the selected ones taken out and put back after the last
+        // row before the drop that is not selected
+        std::vector<size_t> order;
+        for (size_t i = 0; i < paletteRows.size (); ++i) {
+            if (i != static_cast<size_t> (previous - 1)) {
+                order.push_back (i);
+            }
+        }
+        order.insert (order.begin () + (next - 1), static_cast<size_t> (previous - 1));
+        const auto isSelected = [&] (size_t index) {
+            return std::find (selectedRows.begin (), selectedRows.end (), static_cast<short> (index + 1)) != selectedRows.end ();
+        };
+        Int32 anchor = -1;   // the old index of the row the block goes after
+        for (size_t i = 0; i < static_cast<size_t> (next - 1); ++i) {
+            if (!isSelected (order[i])) {
+                anchor = static_cast<Int32> (order[i]);
+            }
+        }
+        std::vector<size_t> newOrder;
+        if (anchor < 0) {
+            for (short row : selectedRows) {
+                newOrder.push_back (static_cast<size_t> (row - 1));
+            }
+        }
+        for (size_t index : order) {
+            if (isSelected (index)) {
+                continue;
+            }
+            newOrder.push_back (index);
+            if (static_cast<Int32> (index) == anchor) {
+                for (short row : selectedRows) {
+                    newOrder.push_back (static_cast<size_t> (row - 1));
+                }
+            }
+        }
+        rows.clear ();
+        for (size_t index : newOrder) {
+            rows.push_back (paletteRows[index]);
+        }
+    }
+    const bool movedIsFolder = moved.child < 0 && paletteNodes[moved.node].isFolder;
+    const GS::UniString movedKey = moved.child < 0 ? paletteNodes[moved.node].key : paletteNodes[moved.node].children[moved.child];
+
+    if (movedIsFolder) {
+        // A folder lands only before or after another item of the top level, never among a folder's scripts (as in
+        // Archicad's Property Manager): dropped among them, it goes before or after that folder, whichever is nearer.
+        const size_t drop = static_cast<size_t> (next - 1);
+        Int32 target = -1;
+        for (size_t i = drop + 1; i < rows.size (); ++i) {
+            if (rows[i].node != moved.node) {
+                target = static_cast<Int32> (i);
+                break;
+            }
+        }
+        const PaletteNode folder = paletteNodes[moved.node];
+        size_t insertBefore = paletteNodes.size ();   // the node index, before the folder is taken out
+        if (target >= 0) {
+            const PaletteRow& row = rows[target];
+            if (row.child < 0) {
+                insertBefore = row.node;   // before a folder or a script of the top level
+            } else {
+                // Among the scripts of folder row.node: the distance to its heading and to its last script
+                size_t heading = 0;
+                size_t last = 0;
+                for (size_t i = 0; i < rows.size (); ++i) {
+                    if (i == drop || rows[i].node != row.node) {
+                        continue;
+                    }
+                    if (rows[i].child < 0) {
+                        heading = i;
+                    }
+                    last = i;
+                }
+                insertBefore = drop - heading <= last - drop + 1 ? row.node : row.node + 1;
+            }
+        }
+        paletteNodes.erase (paletteNodes.begin () + moved.node);
+        if (insertBefore > moved.node) {
+            --insertBefore;
+        }
+        paletteNodes.insert (paletteNodes.begin () + insertBefore, folder);
+    } else {
+        // Every row in its new order, grouped under the headings above them
+        std::vector<PaletteNode> nodes;
+        std::vector<size_t> newIndexOfFolder (paletteNodes.size (), static_cast<size_t> (-1));
+        Int32 currentFolder = -1;
+        for (const PaletteRow& row : rows) {
+            const PaletteNode& node = paletteNodes[row.node];
+            if (row.child < 0 && node.isFolder) {
+                PaletteNode folder;
+                folder.isFolder = true;
+                folder.key = node.key;
+                if (IsPaletteFolderCollapsed (node.key)) {
+                    folder.children = node.children;   // folded: its scripts have no rows, they stay as they were, first
+                }
+                nodes.push_back (folder);
+                currentFolder = static_cast<Int32> (nodes.size () - 1);
+                newIndexOfFolder[row.node] = nodes.size () - 1;
+                continue;
+            }
+            const GS::UniString key = row.child < 0 ? node.key : node.children[row.child];
+            if (currentFolder < 0) {
+                PaletteNode script;
+                script.key = key;
+                nodes.push_back (script);
+            } else {
+                nodes[currentFolder].children.push_back (key);
+            }
+        }
+        // The hidden scripts: in their folder, at its end; those of the top level first
+        std::vector<PaletteNode> hiddenTopLevel;
+        for (size_t node = 0; node < paletteNodes.size (); ++node) {
+            if (paletteNodes[node].isFolder) {
+                if (IsPaletteFolderCollapsed (paletteNodes[node].key)) {
+                    continue;   // its scripts, hidden ones too, were all kept above
+                }
+                for (const GS::UniString& child : paletteNodes[node].children) {
+                    if (FindVisibleLocalScript (child) == nullptr && newIndexOfFolder[node] != static_cast<size_t> (-1)) {
+                        nodes[newIndexOfFolder[node]].children.push_back (child);
+                    }
+                }
+            } else if (FindVisibleLocalScript (paletteNodes[node].key) == nullptr) {
+                hiddenTopLevel.push_back (paletteNodes[node]);
+            }
+        }
+        nodes.insert (nodes.begin (), hiddenTopLevel.begin (), hiddenTopLevel.end ());
+        paletteNodes = nodes;
+    }
+    // DG moves the dragged row itself once this returns: the list is made again when the panel is idle. Set first, as
+    // saving refreshes the details, which must not read the rows against the new nodes.
+    pendingPaletteRefresh = true;
+    pendingPaletteSelectFolder = movedIsFolder;
+    pendingPaletteKey = movedKey;
+    SavePaletteArrangement ();
+}
+
+void ScriptManager::PanelIdle (const DG::PanelIdleEvent&)
+{
+    if (pendingInlineRename && !pendingPaletteRefresh) {
+        pendingInlineRename = false;
+        if (isOnPaletteTab) {
+            StartPaletteInlineRename ();
+        }
+    }
+    if (pendingPaletteRefresh) {
+        pendingPaletteRefresh = false;
+        if (isOnPaletteTab) {
+            RefreshPaletteList (!pendingPaletteKey.IsEmpty (), pendingPaletteSelectFolder, pendingPaletteKey);
+        }
+    }
+}
+
+void ScriptManager::ListBoxDoubleClicked (const DG::ListBoxDoubleClickEvent& ev)
+{
+    if (ev.GetSource () == &paletteList && ev.GetTabFieldIndex () != PaletteFoldTab) {   // two clicks on a triangle only fold twice
+        StartPaletteInlineRename ();
+    }
+}
+
+// A click on a folder's triangle folds or unfolds it, the folder selected, as Archicad's Property Manager does.
+void ScriptManager::TogglePaletteFolder (short row)
+{
+    if (pendingPaletteRefresh || isEditingInline || row < 1 || static_cast<size_t> (row) > paletteRows.size ()) {
+        return;
+    }
+    const PaletteRow& paletteRow = paletteRows[row - 1];
+    if (paletteRow.child >= 0 || paletteRow.node >= paletteNodes.size () || !paletteNodes[paletteRow.node].isFolder) {
+        return;
+    }
+    const GS::UniString key = paletteNodes[paletteRow.node].key;
+    if (IsPaletteFolderCollapsed (key)) {
+        collapsedPaletteFolders.erase (key);
+    } else {
+        collapsedPaletteFolders.insert (key);
+    }
+    RefreshPaletteList (true, true, key);
+}
+
+// A folder's +: a new folder after it and its scripts, its name edited at once (as Archicad's Property Manager does).
+void ScriptManager::AddPaletteFolderAfter (short row)
+{
+    if (pendingPaletteRefresh || row < 1 || static_cast<size_t> (row) > paletteRows.size ()) {
+        return;
+    }
+    const PaletteRow& paletteRow = paletteRows[row - 1];
+    if (paletteRow.child >= 0 || paletteRow.node >= paletteNodes.size () || !paletteNodes[paletteRow.node].isFolder) {
+        return;
+    }
+    const auto nameIsTaken = [&] (const GS::UniString& name) {
+        return std::any_of (paletteNodes.begin (), paletteNodes.end (), [&] (const PaletteNode& node) { return node.isFolder && node.key == name; });
+    };
+    GS::UniString name ("New folder");
+    for (int i = 2; nameIsTaken (name); ++i) {
+        name = GS::UniString::Printf ("New folder %d", i);
+    }
+    PaletteNode folder;
+    folder.isFolder = true;
+    folder.key = name;
+    paletteNodes.insert (paletteNodes.begin () + paletteRow.node + 1, folder);
+    SavePaletteArrangement ();
+    RefreshPaletteList (true, true, name);
+    pendingInlineRename = true;   // after the click is over, so the list does not take the focus back
+}
+
+// A double-click on a folder edits its name in its row; Enter or a click elsewhere keeps it, Escape cancels.
+void ScriptManager::StartPaletteInlineRename ()
+{
+    const short row = paletteList.GetSelectedItem ();
+    if (pendingPaletteRefresh || row < 1 || static_cast<size_t> (row) > paletteRows.size ()) {
+        return;
+    }
+    const PaletteRow& paletteRow = paletteRows[row - 1];
+    if (paletteRow.child >= 0 || paletteRow.node >= paletteNodes.size () || !paletteNodes[paletteRow.node].isFolder) {
+        return;
+    }
+    inlineFolderNode = paletteRow.node;
+    isEditingInline = true;
+    paletteInlineEdit.SetText (paletteNodes[paletteRow.node].key);
+    // Over the folder's name, in its row: its place below the first row's (GetItemRect's origin is not the list's)
+    const DG::Rect listRect = paletteList.GetRect ();
+    DG::Rect rowRect;
+    DG::Rect firstRect;
+    paletteList.GetItemRect (row, &rowRect);
+    paletteList.GetItemRect (1, &firstRect);
+    const short nameLeft = static_cast<short> (listRect.GetLeft () + PaletteNameLeft - 2);
+    const short nameRight = static_cast<short> (listRect.GetLeft () + paletteList.GetTabFieldBeginPosition (PaletteSourceTab));
+    PlaceItem (paletteInlineEdit, nameLeft, static_cast<short> (listRect.GetTop () + 1 + PaletteHeaderHeight + rowRect.GetTop () - firstRect.GetTop ()),
+        static_cast<short> (nameRight - nameLeft), static_cast<short> (rowRect.GetHeight () + 2));
+    paletteInlineEdit.Show ();
+    BringDialogItemToFront (GetId (), paletteInlineEdit.GetId ());   // above the list, so a click in it places the caret
+    paletteInlineEdit.SetFocus ();
+    paletteInlineEdit.SelectAll ();
+    inlineReturnKey = RegisterHotKey (DG::Key::Return);
+    inlineEnterKey = RegisterHotKey (DG::Key::Enter);
+    inlineEscapeKey = RegisterHotKey (DG::Key::Escape);
+}
+
+void ScriptManager::EndPaletteInlineRename (bool apply)
+{
+    if (!isEditingInline) {
+        return;
+    }
+    isEditingInline = false;
+    UnregisterHotKey (inlineReturnKey);
+    UnregisterHotKey (inlineEnterKey);
+    UnregisterHotKey (inlineEscapeKey);
+    paletteInlineEdit.Hide ();
+    GS::UniString name = paletteInlineEdit.GetText ();
+    name.Trim ();
+    if (apply && !name.IsEmpty () && inlineFolderNode < paletteNodes.size () && paletteNodes[inlineFolderNode].isFolder &&
+        name != paletteNodes[inlineFolderNode].key) {
+        if (collapsedPaletteFolders.erase (paletteNodes[inlineFolderNode].key) > 0) {
+            collapsedPaletteFolders.insert (name);   // a folded folder stays folded under its new name
+        }
+        paletteNodes[inlineFolderNode].key = name;
+        SavePaletteArrangement ();
+    }
+    RefreshPaletteList (true, true, inlineFolderNode < paletteNodes.size () ? paletteNodes[inlineFolderNode].key : GS::EmptyUniString);
+    paletteList.SetFocus ();
+}
+
+void ScriptManager::PanelHotkeyPressed (const DG::PanelHotKeyEvent& ev, bool* processed)
+{
+    if (!isEditingInline) {
+        return;
+    }
+    const short key = ev.GetKeyId ();
+    if (key == inlineReturnKey || key == inlineEnterKey || key == inlineEscapeKey) {
+        EndPaletteInlineRename (key != inlineEscapeKey);
+        *processed = true;
+    }
+}
+
+void ScriptManager::ItemFocusLost (const DG::ItemFocusEvent& ev)
+{
+    if (isEditingInline && ev.GetSource () == &paletteInlineEdit) {
+        EndPaletteInlineRename (true);
+    }
 }
